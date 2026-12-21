@@ -618,6 +618,26 @@ Subir factura
 </div>
 <div class="rtab" id="catTab" style="height:calc(100% - var(--rh,120px))"></div>
 </dialog>
+<dialog id="dlgCaja" aria-label="Caja del estudio">
+<div class="dlg">
+<div class="top" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><h3 style="flex:1">Caja del estudio</h3><select id="cjAnio" aria-label="Año"></select><button type="button" id="cjCerrar" class="btn sm alt">Cerrar</button></div>
+<div id="cjRes"></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn sm" data-cjn="arquitectura">+ Ingreso de arquitectura</button><button type="button" class="btn sm" data-cjn="inversion">+ Plata invertida</button><button type="button" class="btn sm alt" data-cjn="otro">+ Otro ingreso</button><button type="button" class="btn sm alt" data-cjn="retiro">+ Retiro de socios</button></div>
+<div id="cjList"></div>
+</div>
+</dialog>
+<dialog id="dlgCajaM">
+<form class="dlg" id="frmCaja" method="dialog">
+<h3 id="cmTit">Movimiento</h3>
+<div class="two"><div class="f"><label for="cmFecha">Fecha</label><input id="cmFecha" type="date" required></div>
+<div class="f"><label for="cmMonto">Monto ($)</label><input id="cmMonto" inputmode="numeric" required></div></div>
+<div class="f"><label for="cmTipo">Tipo</label><select id="cmTipo"><option value="arquitectura">Ingreso de proyecto de arquitectura</option><option value="otro">Otro ingreso del estudio</option><option value="inversion">Plata invertida</option><option value="retiro">Retiro de socios</option></select></div>
+<div class="f"><label for="cmDet">Detalle</label><input id="cmDet" required placeholder="Ej: Anteproyecto Casa Rojas, pago 1"></div>
+<div class="f"><label for="cmNota">Nota (opcional)</label><input id="cmNota" placeholder="Ej: depósito a plazo, terreno, equipo"></div>
+<div id="cmSt" class="status" role="status"></div>
+<div class="acts"><button type="button" id="cmDel" class="btn alt del hide">Borrar</button><button type="button" id="cmCancel" class="btn alt">Cancelar</button><button type="submit" class="btn">Guardar</button></div>
+</form>
+</dialog>
 <dialog id="dlgHon">
 <form class="dlg" id="frmHon" method="dialog">
 <h3>Honorarios del mes</h3>
@@ -1857,7 +1877,7 @@ function renderHome(){
   const anioHoy = String(new Date().getFullYear()), ofL = esSocio ? ofLineas() : [], ofAn = ofL.filter(l => String(l.f).startsWith(anioHoy)), ofTotA = ofAn.reduce((a,l) => a + (Number(l.m)||0), 0);
   renderHomeAsis();
   if (esSocio) { const hoyF = today(), actM = maestrosAll.filter(m => !m.baja), fueH = actM.filter(m => { const x = asisEstado(m, hoyF); return x && (x.k === 'ok' || x.k === 'md'); }).length;
-    setHTML($('hNav'), [['obras', 'Obras', ks.length + (ks.length === 1 ? ' en marcha' : ' en marcha')], ['maestros', 'Maestros', actM.length ? fueH + ' de ' + actM.length + ' fueron hoy' : 'Agregar maestros'], ['factura', 'Subir factura', 'Foto o archivo'], ['oficina', 'Gastos de oficina', 'Sueldos, contador, oficina'], ['contador', 'Contador', 'Reporte del mes y documentos'], ['terminadas', 'Obras terminadas', termK.length + ' en el historial'], ['importar', 'Traer datos', 'Desde la app anterior']].filter(x => (x[0] !== 'terminadas' || termK.length) && (x[0] !== 'importar' || (window.PA && PA.rol === 'jefe'))).map(([k, t, sub], i) => `<button type="button" class="hnv" style="--i:${i}" data-hn="${k}"><b>${esc(t)}</b><span>${esc(sub)}</span></button>`).join('')); }
+    setHTML($('hNav'), [['obras', 'Obras', ks.length + (ks.length === 1 ? ' en marcha' : ' en marcha')], ['maestros', 'Maestros', actM.length ? fueH + ' de ' + actM.length + ' fueron hoy' : 'Agregar maestros'], ['factura', 'Subir factura', 'Foto o archivo'], ['oficina', 'Gastos de oficina', 'Sueldos, contador, oficina'], ['caja', 'Caja del estudio', 'Plata nuestra, de obras e invertida'], ['contador', 'Contador', 'Reporte del mes y documentos'], ['terminadas', 'Obras terminadas', termK.length + ' en el historial'], ['importar', 'Traer datos', 'Desde la app anterior']].filter(x => (x[0] !== 'terminadas' || termK.length) && (x[0] !== 'importar' || (window.PA && PA.rol === 'jefe'))).map(([k, t, sub], i) => `<button type="button" class="hnv" style="--i:${i}" data-hn="${k}"><b>${esc(t)}</b><span>${esc(sub)}</span></button>`).join('')); }
   else if ($('hNav').innerHTML) $('hNav').innerHTML = '';
   const avA = esSocio ? avisosAvance() : [], sinF = esSocio ? sinFirmar9() : [];
   setHTML($('hAvisos'), (window.PA && PA.estadoAvisos && PA.estadoAvisos() === 'default' ? '<div class="aviso" style="margin:0 0 12px"><span>🔔 Activa los avisos en este teléfono para saber quién no ha marcado a las 9.</span><button data-avact="1">Activar avisos</button></div>' : '') + (sinF.length ? `<div class="aviso" style="margin:0 0 12px;background:#fbe3dc;border-color:#e08a7a"><span>⏰ <b>Son más de las 9 y ${sinF.length === 1 ? 'no ha marcado' : 'no han marcado'}:</b> ${sinF.map(m => esc(m.nombre)).join(', ')}.</span><button data-avsin="1">Ver asistencia</button></div>` : '') + avA.map(x => `<div class="aviso" style="margin:0 0 12px"><span><b>${esc(x.nom)}:</b> ${x.nunca ? 'todavía no subes un estado de avance' : 'hace ' + x.dias + ' días que no subes un estado de avance'}. Toca para subirlo.</span><button data-avinf="${esc(x.k)}">Subir avance</button></div>`).join(''));
@@ -1885,7 +1905,17 @@ ${rol !== 'cliente' && d.ped ? `<div class="hl"><span>${d.ped} ${d.ped === 1 ? '
   requestAnimationFrame(() => requestAnimationFrame(() => { $('hGrid').querySelectorAll('[data-p]').forEach((r,i) => setTimeout(() => r.style.setProperty('--p', r.dataset.p), 700 + i * 100)); $('hGrid').querySelectorAll('[data-w]').forEach((b,i) => setTimeout(() => { b.style.width = b.dataset.w + '%'; }, 800 + i * 100)); }));
 }
 $('hFac').onclick = () => openDlg(null);
+$('cjCerrar').onclick = () => $('dlgCaja').close();
+$('cjAnio').onchange = renderCaja;
+$('dlgCaja').addEventListener('click', e => { const n = e.target.closest('[data-cjn]'); if (n) { abrirCajaM(null, n.dataset.cjn); return; } const ed = e.target.closest('[data-cje]'); if (ed) abrirCajaM(cajaAll.find(c => c.id === ed.dataset.cje)); });
+$('cmCancel').onclick = () => $('dlgCajaM').close();
+$('cmDel').onclick = async () => { if (!cajaEdit) return; try { await db.doc('caja/' + cajaEdit.id).delete(); $('dlgCajaM').close(); } catch (e) { $('cmSt').textContent = 'No se pudo borrar: ' + e.message; } };
+$('frmCaja').onsubmit = async ev => { ev.preventDefault(); const monto = Number(String($('cmMonto').value).replace(/\./g, '').replace(',', '.')) || 0;
+  if (!monto || !$('cmFecha').value || !$('cmDet').value.trim()) { $('cmSt').textContent = 'Falta fecha, monto o detalle.'; return; }
+  const d = { fecha: $('cmFecha').value, monto, tipo: $('cmTipo').value, detalle: $('cmDet').value.trim(), nota: $('cmNota').value.trim(), actualizado: new Date().toISOString() };
+  try { if (cajaEdit) await db.doc('caja/' + cajaEdit.id).set(d); else await db.collection('caja').add(Object.assign({ creado: d.actualizado }, d)); $('dlgCajaM').close(); } catch (e) { $('cmSt').textContent = 'No se pudo guardar: ' + e.message; } };
 $('hNav').onclick = e => { const b = e.target.closest('[data-hn]'); if (!b) return; const k = b.dataset.hn;
+  if (k === 'caja') { abrirCaja(); return; }
   if (k === 'importar') { if (window.PA && PA.abrirImportar) PA.abrirImportar(); return; }
   if (k === 'factura') { openDlg(null); return; }
   if (k === 'oficina') { abrirOf(); return; }
@@ -1900,6 +1930,34 @@ $('bHome').onclick = () => { if (rol === 'contador') { scrollTo(0, 0); return; }
 // Honorarios rendidos = honorarios del contrato × lo que ha pagado el cliente (igual que la columna HONORARIOS del Excel)
 function honMesAuto(k, mes){ { const o = obras[k] || {}; if (!Number(o.contratoTotal) && Number(o.honorariosRendidos)) { const ab = ingresosAll.filter(x => x.obra === k), t = ab.reduce((a,x) => a + (Number(x.monto)||0), 0), m = ab.filter(x => String(x.fecha).startsWith(mes)).reduce((a,x) => a + (Number(x.monto)||0), 0); return t ? Math.round(Number(o.honorariosRendidos) * m / t) : 0; } } const o = obras[k] || {}, tot = Number(o.contratoTotal) || 0, h = (Number(o.honorarios) || 0) + (Number(o.descuento) || 0); if (!tot || !h) return 0; const ab = f => ingresosAll.filter(x => x.obra === k && String(x.fecha).slice(0,7) <= f).reduce((a,x) => a + (Number(x.monto)||0), 0); const d = new Date(mes + '-15T12:00'); d.setMonth(d.getMonth() - 1); const ant = d.toISOString().slice(0,7); return Math.max(0, Math.round(h * (Math.min(1, ab(mes) / tot) - Math.min(1, ab(ant) / tot)))); }
 
+
+// ---------- Caja del estudio (caja/{id} = {fecha, tipo arquitectura|otro|inversion|retiro, detalle, monto, nota}) ----------
+let cajaAll = [], cajaEdit = null;
+const CJT = { arquitectura: 'Arquitectura', otro: 'Otro ingreso', inversion: 'Invertido', retiro: 'Retiro de socios' };
+function abrirCaja(){ const anios = [...new Set([String(new Date().getFullYear())].concat(cajaAll.map(c => String(c.fecha).slice(0,4)), ofLineas().map(l => String(l.f).slice(0,4)), ingresosAll.map(x => String(x.fecha).slice(0,4))))].filter(a => /^\d{4}$/.test(a)).sort().reverse();
+  const sel = $('cjAnio'), cur = sel.value || anios[0]; sel.innerHTML = anios.map(a => `<option ${a === cur ? 'selected' : ''}>${a}</option>`).join('') + `<option value="" ${cur === '' ? 'selected' : ''}>Todos los años</option>`;
+  $('dlgCaja').showModal(); renderCaja(); }
+function renderCaja(){ if (!$('dlgCaja').open) return;
+  const an = $('cjAnio').value, enA = f => !an || String(f).startsWith(an);
+  const n = nombres(), act = Object.keys(n).filter(k => !(proyectos[k] || {}).terminada);
+  // Plata de las obras en marcha: abonado − gastado (materiales y M.O.) − honorarios que ya nos tocan. Es del cliente, para su obra.
+  let obraTot = 0; const filasO = act.map(k => { const ab = ingresosAll.filter(x => x.obra === k).reduce((a,x) => a + (Number(x.monto)||0), 0), ga = gastosAll.filter(g => (g.obra||OBRA) === k).reduce((a,g) => a + (Number(g.monto)||0), 0), ho = honRend(k), v = ab - ga - ho; obraTot += v; return [n[k], v]; });
+  // Plata nuestra del período: honorarios de las obras en marcha + ingresos del estudio − gastos de oficina − invertido − retiros.
+  const meses = new Set(); ingresosAll.concat(gastosAll).forEach(x => { if (enA(x.fecha)) meses.add(String(x.fecha).slice(0,7)); }); Object.keys(honDocs).forEach(m => { if (enA(m)) meses.add(m); });
+  const hon = act.reduce((a,k) => a + [...meses].reduce((b,m) => b + honMes(k, m), 0), 0);
+  const suma = t => cajaAll.filter(c => c.tipo === t && enA(c.fecha)).reduce((a,c) => a + (Number(c.monto)||0), 0);
+  const arq = suma('arquitectura'), otro = suma('otro'), inv = suma('inversion'), ret = suma('retiro');
+  const ofi = ofLineas().filter(l => enA(l.f)).reduce((a,l) => a + (Number(l.m)||0), 0);
+  const nuestra = hon + arq + otro - ofi - inv - ret, invTot = cajaAll.filter(c => c.tipo === 'inversion').reduce((a,c) => a + (Number(c.monto)||0), 0);
+  const col = v => v < 0 ? 'color:#b91c1c' : '', fila = (t, v, sig) => `<div class="hl" style="display:flex;justify-content:space-between;gap:8px;padding:3px 0"><span>${esc(t)}</span><b style="${col(sig === '−' ? -1 : v)}">${sig || ''}${mm(Math.abs(v))}</b></div>`;
+  const caja = (tit, total, cuerpo, nota) => `<div style="border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><b>${esc(tit)}</b><b style="font-size:22px;${col(total)}">${total < 0 ? '−' : ''}${mm(Math.abs(total))}</b></div><p class="pct" style="margin:2px 0 8px">${esc(nota)}</p>${cuerpo}</div>`;
+  $('cjRes').innerHTML = caja('Plata nuestra' + (an ? ' ' + an : ''), nuestra, fila('Honorarios de obras en marcha', hon) + fila('Proyectos de arquitectura', arq) + (otro ? fila('Otros ingresos', otro) : '') + fila('Gastos de oficina', ofi, '−') + fila('Plata invertida', inv, '−') + (ret ? fila('Retiros de socios', ret, '−') : ''), 'Lo que es del estudio: honorarios + ingresos, menos oficina, inversiones y retiros.')
+    + caja('Plata de las obras', obraTot, filasO.map(([t, v]) => fila(t, v, v < 0 ? '−' : '')).join(''), 'Lo abonado por cada cliente que todavía no se gasta en su obra (ya descontados los honorarios). Es del cliente.')
+    + caja('Plata invertida (total)', invTot, '', 'Todo lo que han anotado como invertido, de todos los años.');
+  const lista = cajaAll.filter(c => enA(c.fecha)).sort((a,b) => String(b.fecha).localeCompare(String(a.fecha)));
+  $('cjList').innerHTML = lista.length ? '<h4 style="margin:6px 0">Movimientos</h4>' + lista.map(c => `<button type="button" class="htr" data-cje="${esc(c.id)}" style="display:flex;justify-content:space-between;gap:8px;width:100%;text-align:left;padding:8px 0;border:0;border-bottom:1px solid var(--line);background:none;color:inherit"><span>${esc(String(c.fecha).split('-').reverse().join('-'))} · <b>${esc(CJT[c.tipo] || c.tipo)}</b> · ${esc(c.detalle || '')}</span><b style="${(c.tipo === 'inversion' || c.tipo === 'retiro') ? 'color:#b91c1c' : ''}">${(c.tipo === 'inversion' || c.tipo === 'retiro') ? '−' : ''}${mm(c.monto)}</b></button>`).join('') : '<p class="pct">Todavía no hay movimientos anotados este año.</p>';
+}
+function abrirCajaM(c, tipo){ cajaEdit = c || null; $('cmTit').textContent = c ? 'Editar movimiento' : 'Nuevo movimiento'; $('cmFecha').value = c ? c.fecha : today(); $('cmMonto').value = c ? Number(c.monto).toLocaleString('es-CL') : ''; $('cmTipo').value = c ? c.tipo : (tipo || 'arquitectura'); $('cmDet').value = c ? c.detalle || '' : ''; $('cmNota').value = c ? c.nota || '' : ''; $('cmDel').classList.toggle('hide', !c); $('cmSt').textContent = ''; $('dlgCajaM').showModal(); }
 // Honorarios anotados a mano por mes (honorarios/AAAA-MM = {monto, reparto:{obra:%}}): reemplazan el cálculo automático de ese mes.
 let honDocs = {};
 function honMes(k, mes){ const h = honDocs[mes]; if (h && h.reparto) return Math.round((Number(h.monto) || 0) * (Number(h.reparto[k]) || 0) / 100); return honMesAuto(k, mes); }
@@ -2772,6 +2830,7 @@ render();
   const timer = setTimeout(() => { if (!loaded) $('msg').textContent = 'Los datos están tardando en llegar…'; }, 10000);
   db.collection('partidas').onSnapshot(s => { partidasAll = {}; s.docs.forEach(d => { partidasAll[d.id] = d.data(); }); render(); }, () => {});
   db.collection('ingresos').onSnapshot(s => { ingresosDocs = s.docs.map(d => Object.assign({ id: d.id }, d.data())); ingresosAll = ingresosDocs.concat(histI); homeSig = ''; render(); }, () => {});
+  db.collection('caja').onSnapshot(s => { cajaAll = s.docs.map(d => Object.assign({ id: d.id }, d.data())); renderCaja(); }, () => {});
   db.collection('honorarios').onSnapshot(s => { honDocs = {}; s.docs.forEach(d => { honDocs[d.id] = d.data(); }); homeSig = ''; render(); }, () => {});
   db.collection('oficina').onSnapshot(s => { oficinaDocs = {}; s.docs.forEach(d => { oficinaDocs[d.id] = d.data(); }); homeSig = ''; renderHome(); if ($('dlgOf').open) renderOf(); }, () => {});
   db.collection('historial').onSnapshot(s => { histDocs = {}; s.docs.forEach(d => { histDocs[d.id] = d.data(); }); expandirHist(); }, () => {});
