@@ -434,7 +434,7 @@ table.ahc{width:auto!important;border-collapse:separate;border-spacing:2px}table
 <section id="vLib" class="hide">
 <div id="libCli" class="so"></div>
 <div class="tools"><button id="bLibPdf" class="btn alt">Descargar libro en PDF</button></div>
-<p class="pct" style="margin:0 0 10px">Cada anotación queda guardada con su número, fecha y hora. No se puede borrar ni editar: una corrección es una anotación nueva que cita a la anterior.</p>
+<p class="pct" style="margin:0 0 10px">Cada anotación queda guardada con su número, fecha y hora. No se puede borrar ni editar: una corrección es una anotación nueva que cita a la anterior. Solo la fecha se puede ajustar, y queda registrado el cambio.</p>
 <div id="libro" class="list"></div>
 </section>
 <section id="vRep" class="hide">
@@ -733,11 +733,21 @@ Subir factura
 </form>
 </dialog>
 
+<dialog id="dlgLF">
+<form class="dlg" id="frmLF" method="dialog">
+<h3 id="lfTit">Cambiar fecha</h3>
+<div class="f"><label for="lfVal">Nueva fecha y hora</label><input id="lfVal" type="datetime-local" required></div>
+<p class="pct" id="lfAviso" style="margin:0"></p>
+<div id="lfSt" class="status" role="status"></div>
+<div class="acts"><button type="button" id="lfCancel" class="btn alt">Cancelar</button><button type="submit" class="btn">Guardar fecha</button></div>
+</form>
+</dialog>
 <dialog id="dlgL">
 <form class="dlg" id="frmL" method="dialog">
 <h3 id="lTit">Nueva anotación en el libro de obra</h3>
 <div id="lRef" class="sug hide"></div>
 <div class="two"><div class="f"><label for="lTipo">Tipo</label><select id="lTipo"><option>Modificación</option><option>Instrucción</option><option>Observación</option><option>Visita o inspección</option><option>Recepción</option><option>Otro</option></select></div><div class="f"><label for="lObra">Obra</label><select id="lObra"></select></div></div>
+<div class="f"><label for="lFecha">Fecha y hora de la anotación</label><input id="lFecha" type="datetime-local" required></div>
 <div class="f"><label for="lAsunto">Asunto</label><input id="lAsunto" required placeholder="Ej: Cambio de ventana en dormitorio 2"></div>
 <div class="f"><label for="lTexto">Detalle</label><textarea id="lTexto" required style="min-height:120px" placeholder="Qué se acordó o se instruye, y por qué"></textarea></div>
 <div class="f"><label for="lFotos">Fotos o archivos (opcional)</label><input id="lFotos" type="file" accept="image/*,application/pdf" multiple></div>
@@ -1415,6 +1425,9 @@ async function huella(e){
   const base = JSON.stringify([e.obra, e.numero, e.fecha, e.tipo, e.asunto, e.texto, e.adjuntos || [], !!e.afectaCosto, !!e.afectaPlazo, !!e.requiereFirma, e.refiereA || '']);
   try { const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(base)); return Array.from(new Uint8Array(h)).map(b => b.toString(16).padStart(2,'0')).join(''); } catch(_) { return ''; }
 }
+const isoLocal = iso => { const d = new Date(iso); if (isNaN(d)) return ''; const p = n => String(n).padStart(2,'0'); return d.getFullYear() + '-' + p(d.getMonth()+1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes()); };
+let fechaE = null;
+function abrirFechaL(en){ fechaE = en; const fir = Object.values(firmas || {}).some(f => f && f[en.id]); $('lfTit').textContent = 'Cambiar la fecha de la anotación N° ' + en.numero; $('lfVal').value = isoLocal(en.fecha); $('lfAviso').textContent = 'Queda registrado el cambio (fecha anterior y cuándo se cambió).' + (fir ? ' Esta anotación ya está firmada: la firma va a mostrar que la anotación cambió después de firmarse.' : ''); $('lfSt').textContent = ''; $('dlgLF').showModal(); }
 const fechaHora = iso => { if (!iso) return ''; const d = new Date(iso); return String(d.getDate()).padStart(2,'0') + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + d.getFullYear() + ' ' + String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'); };
 const libro = () => libroAll.filter(e => e.obra === obraId).sort((a,b) => (b.numero||0) - (a.numero||0));
 let huellas = {}, perfiles = {};
@@ -1444,11 +1457,11 @@ function renderLibro(){
     const f = estadoFirma(e), ref = e.refiereA && libroAll.find(x => x.id === e.refiereA);
     const puedeFirmar = rol === 'cliente' && e.requiereFirma && esCliDe(e.obra) && !(firmas[myId] && firmas[myId][e.id]);
     return `<article class="ent" id="e-${esc(e.id)}"><div class="row"><span class="n">N° ${esc(e.numero)} · ${esc(e.asunto)}</span><span class="chip">${esc(e.tipo)}</span></div>
-<div class="s"><span>${esc(fechaHora(e.fecha))}</span>${e.afectaCosto?'<span class="chip no">Afecta costo</span>':''}${e.afectaPlazo?'<span class="chip no">Afecta plazo</span>':''}${ref?`<span>Corrige la N° ${esc(ref.numero)}</span>`:''}</div>
+<div class="s"><span>${esc(fechaHora(e.fecha))}</span>${e.afectaCosto?'<span class="chip no">Afecta costo</span>':''}${e.afectaPlazo?'<span class="chip no">Afecta plazo</span>':''}${ref?`<span>Corrige la N° ${esc(ref.numero)}</span>`:''}${(e.fechaCambios||[]).length?`<span style="font-size:12px;opacity:.8">Fecha cambiada el ${esc(fechaHora(e.fechaCambios[e.fechaCambios.length-1].cuando))} (antes ${esc(fechaHora(e.fechaCambios[e.fechaCambios.length-1].de))})</span>`:''}</div>
 <div class="tx">${esc(e.texto)}</div>
 ${(e.adjuntos||[]).length ? `<div class="fotos">${e.adjuntos.map((a,i) => /pdf/.test(a.tipo||'') ? `<button class="btn sm alt" data-adj="${esc(e.id)}" data-i="${i}">Ver PDF ${i+1}</button>` : `<button data-adj="${esc(e.id)}" data-i="${i}" aria-label="Ver foto ${i+1}"><img src="/_blob/${encodeURIComponent(a.id)}" alt="" loading="lazy"></button>`).join('')}</div>` : ''}
 ${f ? `<div class="firma ${f.c}"><span>${esc(f.t)}</span>${puedeFirmar ? `<button class="btn sm" data-firmar="${esc(e.id)}">Firmar</button>` : ''}</div>` : ''}
-${esSocio ? `<div class="acts" style="justify-content:flex-start"><button class="btn sm alt" data-corregir="${esc(e.id)}">Corregir con nueva anotación</button></div>` : ''}</article>`;
+${esSocio ? `<div class="acts" style="justify-content:flex-start"><button class="btn sm alt" data-corregir="${esc(e.id)}">Corregir con nueva anotación</button><button class="btn sm alt" data-lfecha="${esc(e.id)}">Cambiar fecha</button></div>` : ''}</article>`;
   }).join('');
 }
 addEventListener('claude:export', e => e.detail.setRows('#libro', libro().map(x => ({ 'N°': x.numero, Fecha: fechaHora(x.fecha), Tipo: x.tipo, Asunto: x.asunto, Detalle: x.texto, Firma: (estadoFirma(x) || {}).t || 'No requiere' }))));
@@ -1469,6 +1482,7 @@ $('libro').onclick = e => {
   if (ab) { const en = libroAll.find(x => x.id === ab.dataset.adj); const a = en && en.adjuntos[+ab.dataset.i]; if (a) verDoc({ titulo: 'N° ' + en.numero + ' · adjunto ' + (+ab.dataset.i + 1), fileId: a.id, ext: /pdf/.test(a.tipo||'') ? '.pdf' : '.jpg' }); return; }
   if (fb) { const en = libroAll.find(x => x.id === fb.dataset.firmar); if (!en) return; firmarE = en; $('fTit').textContent = 'Firmar anotación N° ' + en.numero; $('fRes').textContent = en.asunto + ' — ' + en.texto.slice(0, 300) + (en.texto.length > 300 ? '…' : ''); $('fAcepto').checked = false; $('fCom').value = ''; $('fSt').textContent = ''; $('dlgF').showModal(); return; }
   if (cb) { const en = libroAll.find(x => x.id === cb.dataset.corregir); if (en) abrirAnotar(en); }
+  const lfb = e.target.closest('[data-lfecha]'); if (lfb) { const en = libroAll.find(x => x.id === lfb.dataset.lfecha); if (en) abrirFechaL(en); }
 };
 function abrirAnotar(ref){
   editRef = ref || null;
@@ -1478,9 +1492,15 @@ function abrirAnotar(ref){
   $('lTipo').value = ref ? ref.tipo : 'Modificación'; $('lObra').value = ref ? ref.obra : obraId;
   $('lAsunto').value = ref ? 'Corrige N° ' + ref.numero + ': ' + ref.asunto : ''; $('lTexto').value = ''; $('lFotos').value = '';
   $('lCosto').checked = false; $('lPlazo').checked = false; $('lFirma').checked = true; $('lSt').textContent = '';
+  $('lFecha').value = isoLocal(new Date().toISOString());
   $('dlgL').showModal();
 }
 $('bAnotar').onclick = () => abrirAnotar(null);
+$('lfCancel').onclick = () => $('dlgLF').close();
+$('frmLF').onsubmit = async ev => { ev.preventDefault(); if (!fechaE || !db) return; const d = new Date($('lfVal').value); if (isNaN(d)) { $('lfSt').textContent = 'Fecha no válida.'; return; }
+  const nueva = d.toISOString(); if (nueva === fechaE.fecha) { $('dlgLF').close(); return; }
+  const cambios = (fechaE.fechaCambios || []).concat([{ de: fechaE.fecha, a: nueva, cuando: new Date().toISOString(), por: user ? ((await user.id()) || '') : '' }]);
+  try { await db.doc('libro/' + fechaE.id).update({ fecha: nueva, fechaCambios: cambios }); $('dlgLF').close(); $('msg').textContent = 'Fecha de la anotación N° ' + fechaE.numero + ' cambiada.'; } catch (e) { $('lfSt').textContent = 'No se pudo cambiar: ' + e.message; } };
 $('lCancel').onclick = () => $('dlgL').close();
 $('frmL').onsubmit = async e => {
   e.preventDefault(); if (!db) return;
@@ -1496,7 +1516,7 @@ $('frmL').onsubmit = async e => {
     }
     const obra = $('lObra').value || obraId;
     const numero = libroAll.filter(x => x.obra === obra).reduce((m, x) => Math.max(m, x.numero || 0), 0) + 1;
-    const en = { obra, numero, fecha: new Date().toISOString(), tipo: $('lTipo').value, asunto: asunto.slice(0,140), texto: texto.slice(0,5000), adjuntos, afectaCosto: $('lCosto').checked, afectaPlazo: $('lPlazo').checked, requiereFirma: $('lFirma').checked, refiereA: editRef ? editRef.id : '' };
+    const fl = $('lFecha').value ? new Date($('lFecha').value) : new Date(), en = { obra, numero, fecha: (isNaN(fl) ? new Date() : fl).toISOString(), tipo: $('lTipo').value, asunto: asunto.slice(0,140), texto: texto.slice(0,5000), adjuntos, afectaCosto: $('lCosto').checked, afectaPlazo: $('lPlazo').checked, requiereFirma: $('lFirma').checked, refiereA: editRef ? editRef.id : '' };
     en.huella = await huella(en); en.creadoPor = user ? ((await user.id()) || '') : '';
     await db.doc('libro/' + obra + '--' + String(numero).padStart(4,'0')).set(en);
     $('dlgL').close(); $('msg').textContent = 'Anotación N° ' + numero + ' guardada en el libro.';
