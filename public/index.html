@@ -2609,7 +2609,7 @@ $('frmSM').onsubmit = async e => {
 let epDocs = {};
 // valores del estado de pago N° 2 aprobado (borrador del 18-12), por si no hay nada guardado
 const EP_BASE = { 'casa-montero': { corte: '2027-01-01', n: '2', ant: 10, antTxt: 'Anticipo para cubrir enero', ext: 720000, extTxt: 'Retiro de material del terreno', meta: 98.5, proy: { 'A-1': 70, 'A.1': 70, 'A-2': 93, 'A.2': 93 }, conProy: true } };
-function epRaw(){ let c = null; if (epDocs[obraId]) c = epDocs[obraId]; if (!c) { try { c = JSON.parse(localStorage.getItem('ep-' + obraId) || 'null'); } catch(_) {} } if (!c) c = EP_BASE[obraId] ? JSON.parse(JSON.stringify(EP_BASE[obraId])) : {}; return c; }
+function epRaw(){ let c = null; if (epDocs[obraId]) c = epDocs[obraId]; if (!c) { try { c = JSON.parse(localStorage.getItem('ep-' + obraId) || 'null'); } catch(_) {} } c = Object.assign({}, c || {}); const base = EP_BASE[obraId]; if (base) { for (const k of Object.keys(base)) { const v = c[k]; if (v == null || v === '' || v === 0 || v === '0' || (k === 'proy' && !Object.keys(v || {}).length)) c[k] = JSON.parse(JSON.stringify(base[k])); } } return c; }
 function epSave(raw){ epDocs[obraId] = raw; try { localStorage.setItem('ep-' + obraId, JSON.stringify(raw)); } catch(_) {} try { db.collection('estadosPago').doc(obraId).set(Object.assign({}, raw, { actualizado: new Date().toISOString() })).catch(() => {}); } catch(_) {} }
 function epCfg(){
   const c = epRaw();
@@ -2654,7 +2654,7 @@ function cruce(){
   const realTot = rend.reduce((a,x) => a + x.real, 0);
   // proyección: lo que falta para llegar al % del pago usado, repartido según lo programado en la carta Gantt entre hoy y la fecha de corte, solo en ítems que ya tienen gasto
   let proyTot = 0;
-  if (cfg.meta > 0 && cobrado > 0 && cfg.corte > today()) {
+  if (cfg.meta > 0 && cobrado > 0) {
     const falta = Math.max(0, Math.round(cobrado * cfg.meta / 100) - realTot);
     const w = {}; let wt = 0;
     const tm = {}; for (const t of tareas()) tm[t.codigo] = t;
@@ -2662,6 +2662,7 @@ function cruce(){
       const k = x.codigo.charAt(0), mat = (Number(x.costo) || 0) * 1.19 * inc, mo = (Number(x.valorMO) || 0) * inc;
       w[k] = (w[k] || 0) + mat; w.J = (w.J || 0) + mo; wt += mat + mo; }
     for (const x of rend) if (w[x.k] && !x.real) { wt -= w[x.k]; w[x.k] = 0; }
+    if (wt <= 0) { wt = 0; for (const x of rend) { w[x.k] = (x.k === 'K' || x.k === 'HON') ? 0 : x.real; wt += w[x.k]; } }
     if (wt > 0) for (const x of rend) if (w[x.k]) { x.proy = Math.round(falta * w[x.k] / wt); proyTot += x.proy; }
   }
   for (const x of rend) x.total = x.real + x.proy;
