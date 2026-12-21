@@ -28,3 +28,4 @@ jobs:
           gcloud services enable sheets.googleapis.com --project pa-mas --quiet || echo "No se pudo activar la API de Sheets"
           npx --yes firebase-tools@16 deploy --non-interactive --force
           gcloud functions describe volcarPlanilla --region us-central1 --project pa-mas --format='value(serviceConfig.serviceAccountEmail)' || true
+          gcloud scheduler jobs run firebase-schedule-volcarPlanilla-us-central1 --location us-central1 --project pa-mas --quiet || echo 'no se pudo correr volcarPlanilla ahora'

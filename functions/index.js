@@ -87,12 +87,19 @@ async function volcar(){
   ing.docs.forEach(g => { const x = g.data(); filas.push(['abono', g.id, x.fecha || '', nomO[x.obra] || x.obra || '', '', x.nota || '', Number(x.monto) || 0, '', '', '', '', '', '', '', x.creadoEn || '']); });
   man.docs.forEach(g => { const x = g.data(); if (!x.presente && !x.ausente) return; filas.push(['asistencia', g.id, x.fecha || '', nomO[x.obra] || x.obra || '', '', 'marcado por el Jefe', '', '', '', '', nomM[x.maestro] || x.maestro || '', x.ausente ? 'X' : (x.codigo || '✓'), '', '', x.marcadoEn || '']); });
   dias.docs.forEach(g => { if (g.ref.parent.parent.parent.id !== 'asistencia') return; const x = g.data(), m = porUid[g.ref.parent.parent.id] || {}; filas.push(['asistencia', g.id, x.fecha || '', nomO[x.obra] || x.obra || '', '', 'marcó en su celular', '', '', '', '', m.nombre || x.nombre || '', x.entrada ? '✓' : '', x.entrada ? String(x.entrada.hora || x.entrada.t || x.entrada).slice(0, 25) : '', x.salida ? String(x.salida.hora || x.salida.t || x.salida).slice(0, 25) : '', '']); });
+  // Totales de cada obra en curso (todo el historial), para cuadrar con la planilla.
+  const [gTodos, iTodos, hist] = await Promise.all([db.collection('gastos').get(), db.collection('ingresos').get(), db.collection('historial').get()]);
+  const tot = {}; const t = o => (tot[o] = tot[o] || { mat: 0, mo: 0, ab: 0 });
+  gTodos.docs.forEach(g => { const x = g.data(); if (!x.obra) return; t(x.obra)[x.categoria === 'J' ? 'mo' : 'mat'] += Number(x.monto) || 0; });
+  iTodos.docs.forEach(g => { const x = g.data(); if (x.obra) t(x.obra).ab += Number(x.monto) || 0; });
+  hist.docs.forEach(h => { const x = h.data(), o = x.obra || h.id.split('--')[0]; (x.g || []).forEach(l => { t(o)[l.c === 'J' ? 'mo' : 'mat'] += Number(l.m) || 0; }); (x.i || []).forEach(l => { t(o).ab += Number(l.m) || 0; }); });
+  const totales = Object.keys(tot).filter(o => !proys.docs.some(p => p.id === o && p.data().terminada)).sort().map(o => ['total_obra', o, hoy, nomO[o] || o, '', 'materiales | mano de obra | abonos', tot[o].mat, tot[o].mo, '', '', '', '', '', String(tot[o].ab), '']);
   filas.splice(1, filas.length, ...filas.slice(1).sort((a, b) => String(a[2]).localeCompare(String(b[2])) || String(a[0]).localeCompare(String(b[0]))));
   const meta = await sheets('GET', '?fields=sheets.properties.title');
   if (!(meta.sheets || []).some(s => s.properties.title === PESTANA)) await sheets('POST', ':batchUpdate', { requests: [{ addSheet: { properties: { title: PESTANA } } }] });
   const rango = encodeURIComponent("'" + PESTANA + "'");
   await sheets('POST', '/values/' + rango + ':clear', {});
-  await sheets('PUT', '/values/' + encodeURIComponent("'" + PESTANA + "'!A1") + '?valueInputOption=RAW', { values: [['Copia automática de PA+ · ' + new Date().toLocaleString('es-CL', { timeZone: TZ }) + ' · desde ' + desde + ' · no editar']].concat(filas) });
+  await sheets('PUT', '/values/' + encodeURIComponent("'" + PESTANA + "'!A1") + '?valueInputOption=RAW', { values: [['Copia automática de PA+ · ' + new Date().toLocaleString('es-CL', { timeZone: TZ }) + ' · desde ' + desde + ' · no editar']].concat(filas, [[]], totales) });
   return filas.length - 1;
 }
 
