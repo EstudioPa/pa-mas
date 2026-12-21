@@ -1,0 +1,20 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function jefe() {
+      return request.auth != null && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() in ['pendiente@gmail.com'];
+    }
+    function autorizado() {
+      return jefe() || (request.auth != null
+        && firestore.exists(/databases/(default)/documents/dispositivos/$(request.auth.uid))
+        && firestore.get(/databases/(default)/documents/dispositivos/$(request.auth.uid)).data.activo == true);
+    }
+    // a/<id>: fotos (ya achicadas en el celular) y PDF. Máximo 15 MB por archivo.
+    match /a/{id} {
+      allow read: if autorizado();
+      allow create: if autorizado() && request.resource.size < 15 * 1024 * 1024;
+      allow delete: if jefe();
+    }
+  }
+}

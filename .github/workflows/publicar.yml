@@ -1,0 +1,27 @@
+# Publica PA+ en Firebase cada vez que se guarda un cambio en la rama main.
+# Necesita el secreto FIREBASE_SERVICE_ACCOUNT en GitHub (Settings > Secrets and variables > Actions).
+name: Publicar PA+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci || npm install
+        working-directory: functions
+      - name: Clave de Firebase
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+      - name: Publicar
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+        run: |
+          if [ ! -s "$RUNNER_TEMP/sa.json" ] || grep -q PENDIENTE .firebaserc; then echo "Aún no está configurado Firebase: no se publica."; exit 0; fi
+          npx --yes firebase-tools@16 deploy --non-interactive --force

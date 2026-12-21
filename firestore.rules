@@ -1,0 +1,72 @@
+rules_version = '2';
+// PA+ · quién puede leer y escribir qué. Copia las reglas que la app tenía en Claude:
+//   «jefe»  = los correos de abajo, que entran con Google (antes: Editor).
+//   «autorizado» = un celular que el Jefe autorizó (maestro, cliente o contador; antes: Contribuidor).
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signed() { return request.auth != null; }
+    function jefe() {
+      return signed() && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() in ['pendiente@gmail.com'];
+    }
+    function dispPath() { return /databases/$(database)/documents/dispositivos/$(request.auth.uid); }
+    function autorizado() { return jefe() || (signed() && exists(dispPath()) && get(dispPath()).data.activo == true); }
+    function yo(id) { return signed() && request.auth.uid == id; }
+
+    // Por defecto, solo el Jefe.
+    match /{document=**} { allow read, write: if jefe(); }
+
+    match /proyectos/{id}    { allow read: if autorizado(); allow write: if jefe(); }
+    match /planos/{id}       { allow read: if autorizado(); allow write: if jefe(); }
+    match /libro/{id}        { allow read: if autorizado(); allow write: if jefe(); }
+    match /informes/{id}     { allow read: if autorizado(); allow write: if jefe(); }
+    match /pendientes/{id}   { allow read: if autorizado(); allow write: if jefe(); }
+    match /asignaciones/{id} { allow read: if autorizado(); allow write: if jefe(); }
+    match /tareas/{id}       { allow read, write: if autorizado(); }
+    match /pedidos/{id}      { allow read, write: if autorizado(); }
+    match /perfiles/{id}     { allow read: if autorizado(); allow write: if yo(id) || jefe(); }
+
+    match /firmas/{id}         { allow read: if autorizado(); allow write: if (yo(id) && autorizado()) || jefe(); }
+    match /entregas/{id}       { allow read, write: if (yo(id) && autorizado()) || jefe(); }
+    match /observaciones/{id}  { allow read, write: if (yo(id) && autorizado()) || jefe(); }
+    match /contadorEnvios/{id} { allow read, write: if (yo(id) && autorizado()) || jefe(); }
+    match /fichas/{id}         { allow read: if (yo(id) && autorizado()) || jefe(); allow write: if jefe(); }
+    match /contadorData/{id}   { allow read: if (yo(id) && autorizado()) || jefe(); allow write: if jefe(); }
+    match /asistencia/{uid}/{rest=**} { allow read, write: if (yo(uid) && autorizado()) || jefe(); }
+
+    // Un celular nuevo puede pedir acceso aunque aún no esté autorizado.
+    match /solicitudes/{id} { allow read, write: if yo(id) || jefe(); }
+
+    // Fotos y archivos subidos (la dirección de cada archivo).
+    match /blobs/{id} { allow read, create: if autorizado(); allow update, delete: if jefe(); }
+
+    // Avisos al teléfono: cada celular guarda su propia dirección de avisos.
+    match /avisos/{id} { allow read: if yo(id) || jefe(); allow write: if (yo(id) && autorizado()) || jefe(); }
+
+    // Celulares autorizados. El Jefe autoriza; o el celular se autoriza solo con un código QR vigente del Jefe.
+    match /dispositivos/{uid} {
+      allow read: if yo(uid) || jefe();
+      allow write: if jefe();
+      allow create: if yo(uid)
+        && request.resource.data.activo == true
+        && request.resource.data.inv is string
+        && invValida(request.resource.data.inv, uid)
+        && request.resource.data.rol == get(/databases/$(database)/documents/invitaciones/$(request.resource.data.inv)).data.rol
+        && request.resource.data.maestroId == get(/databases/$(database)/documents/invitaciones/$(request.resource.data.inv)).data.maestroId;
+    }
+    function invValida(tok, uid) {
+      let inv = get(/databases/$(database)/documents/invitaciones/$(tok)).data;
+      return inv.usadoPor == null && inv.expira > request.time
+        && getAfter(/databases/$(database)/documents/invitaciones/$(tok)).data.usadoPor == uid;
+    }
+    match /invitaciones/{tok} {
+      allow get: if signed();
+      allow list, create, delete: if jefe();
+      allow update: if jefe() || (signed()
+        && resource.data.usadoPor == null && resource.data.expira > request.time
+        && request.resource.data.usadoPor == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usadoPor', 'usadoEn'])
+        && getAfter(/databases/$(database)/documents/dispositivos/$(request.auth.uid)).data.inv == tok);
+    }
+  }
+}
