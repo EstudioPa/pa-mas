@@ -251,6 +251,7 @@
     return { docs: ops.length, archivos: arch.length };
   };
 
+  autorizado.then(() => { if (/[?&]traer\b/.test(location.search) && PA.rol === 'jefe') setTimeout(PA.abrirImportar, 1500); });
   autorizado.then(() => {
     fs.collection('blobs').onSnapshot(s => { s.docChanges().forEach(ch => { if (ch.type === 'removed') delete mapaBlobs[ch.doc.id]; else mapaBlobs[ch.doc.id] = ch.doc.data().url; }); enviarMapa(); }, () => {});
   });
