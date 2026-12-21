@@ -162,6 +162,7 @@ a.btn{text-decoration:none}
 #home .hb path{fill:none;stroke:#b59b82;stroke-width:1.2;stroke-dasharray:1400;stroke-dashoffset:1400;animation:traza 4.5s cubic-bezier(.4,.1,.2,1) forwards}
 #home .hb path:nth-child(2){animation-delay:.5s}#home .hb path:nth-child(3){animation-delay:1s}#home .hb path:nth-child(4){animation-delay:1.4s}
 #home .hw{position:relative;max-width:980px;margin:0 auto;padding:28px max(18px,4vw) 48px}
+#hStats .stneg b,#hStats .stneg span{color:#f87171}
 #home .hlogo{height:52px;width:auto;display:block;animation:aparece 1s ease both}
 #home h2{font-size:clamp(30px,6vw,52px);line-height:1.05;margin:34px 0 8px;font-weight:700;letter-spacing:-.01em;animation:sube .9s .15s cubic-bezier(.2,.7,.2,1) both}
 #home h2 em{font-style:normal;color:#b59b82;position:relative;white-space:nowrap}
@@ -1858,7 +1859,7 @@ function renderHome(){
   const honM = esSocio ? ks.reduce((a,k) => a + honMes(k, mesHoy), 0) : 0;
   if (esSocio) { st.push([gastosAll.filter(g => enMarcha.has(g.obra||OBRA) && String(g.fecha).startsWith(mesHoy)).reduce((a,g) => a + (Number(g.monto)||0), 0) + (honMesOn ? honM : 0), honMesOn ? 'gastado este mes en obras, con honorarios' : 'gastado este mes en obras', v => mm(v)]); st.push([ingresosAll.filter(x => enMarcha.has(x.obra) && String(x.fecha).startsWith(mesHoy)).reduce((a,x) => a + (Number(x.monto)||0), 0), 'abonado este mes por clientes', v => mm(v)]); st.push([st[2][0] - st[1][0], 'debería quedarnos este mes (abonado − gastado)', v => (v < 0 ? '−' : '') + mm(Math.abs(v))]); }
   else if (rol !== 'cliente') st.push([datos.reduce((a,d) => a + d.ped, 0), 'pedidos de material abiertos', v => Math.round(v)]);
-  $('hStats').innerHTML = st.map((x,i) => `<div><b data-st="${i}">0</b><span>${esc(x[1])}</span></div>`).join('') + (esSocio ? `<button type="button" id="hHonT" class="btn ${honMesOn ? '' : 'alt'} sm" style="align-self:center" aria-pressed="${honMesOn}">${honMesOn ? '✓ Incluye honorarios del mes' : '+ Sumar honorarios del mes'} (${esc(mm(honM))})</button>` : '');
+  $('hStats').innerHTML = st.map((x,i) => `<div${x[0] < 0 ? ' class="stneg"' : ''}><b data-st="${i}">0</b><span>${esc(x[1])}</span></div>`).join('') + (esSocio ? `<button type="button" id="hHonT" class="btn ${honMesOn ? '' : 'alt'} sm" style="align-self:center" aria-pressed="${honMesOn}">${honMesOn ? '✓ Incluye honorarios del mes' : '+ Sumar honorarios del mes'} (${esc(mm(honM))})</button>` : '');
   const hht = $('hHonT'); if (hht) hht.onclick = () => { honMesOn = !honMesOn; try { localStorage.setItem('honMesOn', honMesOn ? '1' : '0'); } catch(_) {} homeSig = ''; renderHome(); };
   st.forEach((x,i) => contar($('hStats').querySelector(`[data-st="${i}"]`), x[0], x[2]));
   $('hGrid').innerHTML = datos.map((d,i) => `<button class="hcard" style="--i:${i}" data-home="${esc(d.k)}">
