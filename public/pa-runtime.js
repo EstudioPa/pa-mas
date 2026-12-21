@@ -28,7 +28,7 @@
   let gate = null;
   function pantalla(html){
     if (!gate) { const s = document.createElement('style'); s.textContent = css; document.head.appendChild(s); gate = document.createElement('div'); gate.id = 'paGate'; document.body.appendChild(gate); }
-    gate.innerHTML = `<div class="bx"><img src="/logo-pa.png" alt="PA+">${html}</div>`;
+    gate.innerHTML = `<div class="bx"><img src="/logo-pa.png?v3" alt="PA+">${html}</div>`;
     return gate;
   }
   function cerrarGate(){ if (gate) { gate.remove(); gate = null; } }
@@ -190,6 +190,65 @@
       if (navigator.canShare && navigator.canShare({ files: [f] }) && /iPhone|iPad|Android/i.test(navigator.userAgent)) { try { await navigator.share({ files: [f], title: filename }); return; } catch (_) {} }
       const u = URL.createObjectURL(f), a = document.createElement('a'); a.href = u; a.download = filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 30000);
     }
+  };
+
+
+  // ---------- Traer datos de la app anterior (zip: data.json + archivos/<id>.<ext>) ----------
+  PA.abrirImportar = function(){
+    if (PA.rol !== 'jefe') return;
+    let d = document.getElementById('paImp');
+    if (!d) {
+      d = document.createElement('dialog'); d.id = 'paImp';
+      d.style.cssText = 'max-width:480px;width:calc(100% - 32px);border:0;border-radius:16px;padding:20px;font:16px system-ui,sans-serif';
+      d.innerHTML = '<h3 style="margin:0 0 8px">Traer datos de la app anterior</h3><p style="margin:0 0 12px;color:#5b5850">Elige el archivo <b>pa-datos.zip</b>. Se copian obras, facturas, abonos, maestros, asistencia, oficina, tareas, planos y renders. Lo que ya cargaste en PA+ no se borra. Se puede repetir sin duplicar.</p><input type="file" id="paImpF" accept=".zip,application/zip" style="margin:6px 0 12px;width:100%"><div id="paImpE" role="status" aria-live="polite" style="min-height:24px;margin-bottom:12px;color:#5b5850"></div><div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" id="paImpC" style="height:44px;padding:0 16px;border-radius:10px;border:1px solid #c9c6bc;background:none;font-weight:700">Cerrar</button><button type="button" id="paImpB" style="height:44px;padding:0 16px;border-radius:10px;border:0;background:#8a6c4f;color:#fff;font-weight:700">Traer datos</button></div>';
+      document.body.appendChild(d);
+      d.querySelector('#paImpC').onclick = () => d.close();
+      d.querySelector('#paImpB').onclick = async () => {
+        const f = d.querySelector('#paImpF').files[0], e = d.querySelector('#paImpE'), b = d.querySelector('#paImpB');
+        if (!f) { e.textContent = 'Primero elige el archivo.'; return; }
+        b.disabled = true;
+        try { const r = await PA.importar(f, t => { e.textContent = t; }); e.textContent = 'Listo: ' + r.docs + ' registros y ' + r.archivos + ' archivos. La app se recarga…'; setTimeout(() => location.reload(), 2500); }
+        catch (err) { e.textContent = 'No se pudo terminar: ' + (err && err.message || err) + '. Puedes intentarlo de nuevo.'; b.disabled = false; }
+      };
+    }
+    d.showModal();
+  };
+  PA.importar = async function(file, avisar){
+    if (PA.rol !== 'jefe') throw new Error('solo el Jefe puede traer datos');
+    avisar = avisar || (() => {});
+    if (!window.JSZip) await new Promise((ok, mal) => { const sc = document.createElement('script'); sc.src = '/lib/jszip.min.js'; sc.onload = ok; sc.onerror = () => mal(new Error('no cargó el lector de zip')); document.head.appendChild(sc); });
+    avisar('Abriendo el archivo…');
+    const zip = await JSZip.loadAsync(file), dj = zip.file('data.json');
+    if (!dj) throw new Error('el archivo no tiene data.json');
+    const data = JSON.parse(await dj.async('string'));
+    const permitidas = ['gastos','historial','obras','proyectos','ingresos','maestros','asistenciaHist','asistenciaManual','oficina','partidas','tareas','planos'];
+    const ops = [];
+    for (const c of Object.keys(data)) { if (!permitidas.includes(c)) continue; for (const id of Object.keys(data[c] || {})) { const v = Object.assign({}, data[c][id]); if (c === 'maestros') delete v.userId; ops.push([c, id, v]); } }
+    const texto = JSON.stringify(data.planos || {});
+    let hechos = 0;
+    for (let i = 0; i < ops.length; i += 300) {
+      const bt = fs.batch(); ops.slice(i, i + 300).forEach(([c, id, v]) => bt.set(fs.doc(c + '/' + id), v, { merge: true }));
+      await bt.commit(); hechos = Math.min(ops.length, i + 300); avisar('Guardando datos: ' + hechos + ' de ' + ops.length);
+    }
+    const arch = Object.keys(zip.files).filter(n => /^archivos\/[0-9a-f]+\.[a-z0-9]+$/i.test(n));
+    let n = 0;
+    for (const nom of arch) {
+      const [, id, ext] = nom.match(/^archivos\/([0-9a-f]+)\.([a-z0-9]+)$/i);
+      n++; avisar('Subiendo archivos: ' + n + ' de ' + arch.length);
+      const ya = await fs.doc('blobs/' + id).get(); if (ya.exists) { mapaBlobs[id] = ya.data().url; continue; }
+      const tipo = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' }[ext.toLowerCase()] || 'application/octet-stream';
+      let blob = new Blob([await zip.file(nom).async('arraybuffer')], { type: tipo });
+      const esPlano = texto.includes(id), img = /^image\//.test(tipo);
+      if (img && !esPlano) blob = await achicar(blob);
+      const ref = st.ref('a/' + id);
+      let url;
+      try { await ref.put(blob, { contentType: blob.type || tipo }); url = await ref.getDownloadURL(); }
+      catch (err) { try { url = await ref.getDownloadURL(); } catch (_) { throw err; } }
+      await fs.doc('blobs/' + id).set({ url, tipo: blob.type || tipo, bytes: blob.size, creado: new Date().toISOString(), foto: img && !esPlano });
+      mapaBlobs[id] = url;
+    }
+    enviarMapa();
+    return { docs: ops.length, archivos: arch.length };
   };
 
   autorizado.then(() => {

@@ -1,9 +1,9 @@
 /* PA+ service worker: deja la app instalable, funciona con mala señal y sirve las fotos /_blob/<id>. */
 importScripts('/lib/firebase-app-compat.js', '/lib/firebase-messaging-compat.js', '/config.js');
 
-const VERSION = 'pa-v3';
+const VERSION = 'pa-v4';
 const BASE = ['/', '/index.html', '/config.js', '/pa-runtime.js', '/manifest.webmanifest', '/logo-blanco.png', '/logo-negro.jpg', '/logo-pa.png',
-  '/icons/icon-192.png', '/icons/icon-512.png', '/lib/firebase-app-compat.js', '/lib/firebase-auth-compat.js',
+  '/icons/icon-192-v3.png', '/icons/icon-512-v3.png', '/lib/firebase-app-compat.js', '/lib/firebase-auth-compat.js',
   '/lib/firebase-firestore-compat.js', '/lib/firebase-storage-compat.js', '/lib/firebase-messaging-compat.js', '/lib/jsQR.js', '/lib/qrcode.js'];
 
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(BASE)).then(() => self.skipWaiting())); });
@@ -42,7 +42,7 @@ try {
     firebase.initializeApp(self.PA_CONFIG.firebase);
     firebase.messaging().onBackgroundMessage(p => {
       const n = p.notification || p.data || {};
-      self.registration.showNotification(n.title || 'PA+', { body: n.body || '', icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', data: { url: (p.data && p.data.url) || '/' } });
+      self.registration.showNotification(n.title || 'PA+', { body: n.body || '', icon: '/icons/icon-192-v3.png', badge: '/icons/icon-192-v3.png', data: { url: (p.data && p.data.url) || '/' } });
     });
   }
 } catch (_) {}
