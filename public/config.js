@@ -2,12 +2,12 @@
 // Configuración del proyecto > Tus apps > App web. La seguridad está en las reglas.
 window.PA_CONFIG = {
   firebase: {
-    apiKey: 'PENDIENTE',
+    apiKey: 'AIzaSyCVVGj-Ds8GkBXiF8_tFIKSZ_F0jIaWcks',
     authDomain: 'pa-mas.firebaseapp.com',
     projectId: 'pa-mas',
     storageBucket: 'pa-mas.firebasestorage.app',
-    messagingSenderId: 'PENDIENTE',
-    appId: 'PENDIENTE'
+    messagingSenderId: '788670880087',
+    appId: '1:788670880087:web:41dc9491755ab0f9054612'
   },
   // Clave pública VAPID para notificaciones (Cloud Messaging > Certificados push web).
   vapidKey: 'PENDIENTE',
