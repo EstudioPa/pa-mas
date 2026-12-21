@@ -28,7 +28,7 @@
   let gate = null;
   function pantalla(html){
     if (!gate) { const s = document.createElement('style'); s.textContent = css; document.head.appendChild(s); gate = document.createElement('div'); gate.id = 'paGate'; document.body.appendChild(gate); }
-    gate.innerHTML = `<div class="bx"><img src="/logo-blanco.png" alt="Estudio PA+">${html}</div>`;
+    gate.innerHTML = `<div class="bx"><img src="/logo-pa.png" alt="PA+">${html}</div>`;
     return gate;
   }
   function cerrarGate(){ if (gate) { gate.remove(); gate = null; } }

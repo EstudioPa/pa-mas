@@ -1,7 +1,7 @@
 /* PA+ service worker: deja la app instalable, funciona con mala señal y sirve las fotos /_blob/<id>. */
 importScripts('/lib/firebase-app-compat.js', '/lib/firebase-messaging-compat.js', '/config.js');
 
-const VERSION = 'pa-v1';
+const VERSION = 'pa-v2';
 const BASE = ['/', '/index.html', '/config.js', '/pa-runtime.js', '/manifest.webmanifest', '/logo-blanco.png', '/logo-negro.jpg',
   '/icons/icon-192.png', '/icons/icon-512.png', '/lib/firebase-app-compat.js', '/lib/firebase-auth-compat.js',
   '/lib/firebase-firestore-compat.js', '/lib/firebase-storage-compat.js', '/lib/firebase-messaging-compat.js', '/lib/jsQR.js', '/lib/qrcode.js'];
