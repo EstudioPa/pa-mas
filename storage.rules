@@ -3,7 +3,7 @@ service firebase.storage {
   match /b/{bucket}/o {
     function jefe() {
       return request.auth != null && request.auth.token.email_verified == true
-        && request.auth.token.email.lower() in ['pendiente@gmail.com'];
+        && request.auth.token.email.lower() in ['jgermain1995@gmail.com', 'sebastiandiaz.arq@gmail.com'];
     }
     function autorizado() {
       return jefe() || (request.auth != null

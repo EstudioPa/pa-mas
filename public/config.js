@@ -12,5 +12,5 @@ window.PA_CONFIG = {
   // Clave pública VAPID para notificaciones (Cloud Messaging > Certificados push web).
   vapidKey: 'BEaNW4_BDI_Ad7mqPGrlZ2aZrAOzUHjK4Aj-FaKOs02AKxyPOwSVUvJGPdtaFmecgByofKHjFZT7CTLSqrRV14U',
   // Correos de los Jefes (entran con Google). Debe coincidir con firestore.rules y storage.rules.
-  jefes: ['PENDIENTE@gmail.com']
+  jefes: ['jgermain1995@gmail.com', 'sebastiandiaz.arq@gmail.com']
 };

@@ -7,7 +7,7 @@ service cloud.firestore {
     function signed() { return request.auth != null; }
     function jefe() {
       return signed() && request.auth.token.email_verified == true
-        && request.auth.token.email.lower() in ['pendiente@gmail.com'];
+        && request.auth.token.email.lower() in ['jgermain1995@gmail.com', 'sebastiandiaz.arq@gmail.com'];
     }
     function dispPath() { return /databases/$(database)/documents/dispositivos/$(request.auth.uid); }
     function autorizado() { return jefe() || (signed() && exists(dispPath()) && get(dispPath()).data.activo == true); }
