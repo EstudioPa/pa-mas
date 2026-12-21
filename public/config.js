@@ -3,9 +3,9 @@
 window.PA_CONFIG = {
   firebase: {
     apiKey: 'PENDIENTE',
-    authDomain: 'PENDIENTE.firebaseapp.com',
-    projectId: 'PENDIENTE',
-    storageBucket: 'PENDIENTE.firebasestorage.app',
+    authDomain: 'pa-mas.firebaseapp.com',
+    projectId: 'pa-mas',
+    storageBucket: 'pa-mas.firebasestorage.app',
     messagingSenderId: 'PENDIENTE',
     appId: 'PENDIENTE'
   },
