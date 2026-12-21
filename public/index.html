@@ -162,7 +162,7 @@ a.btn{text-decoration:none}
 #home .hb path{fill:none;stroke:#b59b82;stroke-width:1.2;stroke-dasharray:1400;stroke-dashoffset:1400;animation:traza 4.5s cubic-bezier(.4,.1,.2,1) forwards}
 #home .hb path:nth-child(2){animation-delay:.5s}#home .hb path:nth-child(3){animation-delay:1s}#home .hb path:nth-child(4){animation-delay:1.4s}
 #home .hw{position:relative;max-width:980px;margin:0 auto;padding:28px max(18px,4vw) 48px}
-#hStats .stneg b,#hStats .stneg span{color:#f87171}
+#home #hStats .stneg b,#home #hStats .stneg span{color:#f87171}
 #home .hlogo{height:52px;width:auto;display:block;animation:aparece 1s ease both}
 #home h2{font-size:clamp(30px,6vw,52px);line-height:1.05;margin:34px 0 8px;font-weight:700;letter-spacing:-.01em;animation:sube .9s .15s cubic-bezier(.2,.7,.2,1) both}
 #home h2 em{font-style:normal;color:#b59b82;position:relative;white-space:nowrap}
@@ -617,6 +617,17 @@ Subir factura
 <div class="oftot" id="catRes"></div>
 </div>
 <div class="rtab" id="catTab" style="height:calc(100% - var(--rh,120px))"></div>
+</dialog>
+<dialog id="dlgHon">
+<form class="dlg" id="frmHon" method="dialog">
+<h3>Honorarios del mes</h3>
+<p class="pct" style="margin:0 0 10px">Anota cuánto se pagaron de honorarios ese mes y qué % le toca a cada obra en marcha. Ese monto reemplaza el cálculo automático de ese mes.</p>
+<div class="two"><div class="f"><label for="hnMes">Mes</label><input id="hnMes" type="month" required></div>
+<div class="f"><label for="hnMonto">Total pagado ($)</label><input id="hnMonto" inputmode="numeric" required placeholder="Ej: 3.000.000"></div></div>
+<div id="hnObras"></div>
+<div id="hnSt" class="status" role="status"></div>
+<div class="acts"><button type="button" id="hnDel" class="btn alt del hide">Volver al cálculo automático</button><button type="button" id="hnIg" class="btn alt">Partes iguales</button><button type="button" id="hnCancel" class="btn alt">Cancelar</button><button type="submit" id="hnSave" class="btn">Guardar</button></div>
+</form>
 </dialog>
 <dialog id="dlgOf" aria-label="Gastos de oficina">
 <div class="rh" id="ofHead">
@@ -1850,7 +1861,7 @@ function renderHome(){
   else if ($('hNav').innerHTML) $('hNav').innerHTML = '';
   const avA = esSocio ? avisosAvance() : [], sinF = esSocio ? sinFirmar9() : [];
   setHTML($('hAvisos'), (window.PA && PA.estadoAvisos && PA.estadoAvisos() === 'default' ? '<div class="aviso" style="margin:0 0 12px"><span>🔔 Activa los avisos en este teléfono para saber quién no ha marcado a las 9.</span><button data-avact="1">Activar avisos</button></div>' : '') + (sinF.length ? `<div class="aviso" style="margin:0 0 12px;background:#fbe3dc;border-color:#e08a7a"><span>⏰ <b>Son más de las 9 y ${sinF.length === 1 ? 'no ha marcado' : 'no han marcado'}:</b> ${sinF.map(m => esc(m.nombre)).join(', ')}.</span><button data-avsin="1">Ver asistencia</button></div>` : '') + avA.map(x => `<div class="aviso" style="margin:0 0 12px"><span><b>${esc(x.nom)}:</b> ${x.nunca ? 'todavía no subes un estado de avance' : 'hace ' + x.dias + ' días que no subes un estado de avance'}. Toca para subirlo.</span><button data-avinf="${esc(x.k)}">Subir avance</button></div>`).join(''));
-  const sig = JSON.stringify([rol, datos, term, asignLoaded, solMia, ofL.length, ofTotA, today(), honMesOn]); if (sig === homeSig) return; homeSig = sig;
+  const sig = JSON.stringify([rol, datos, term, asignLoaded, solMia, ofL.length, ofTotA, today(), honMesOn, honDocs]); if (sig === homeSig) return; homeSig = sig;
   const hora = new Date().getHours();
   $('hTit').innerHTML = (hora < 12 ? 'Buenos días' : hora < 20 ? 'Buenas tardes' : 'Buenas noches') + ', ¿a qué <em>obra</em> vamos hoy?';
   $('hStats').classList.toggle('hide', !ks.length);
@@ -1859,7 +1870,8 @@ function renderHome(){
   const honM = esSocio ? ks.reduce((a,k) => a + honMes(k, mesHoy), 0) : 0;
   if (esSocio) { st.push([gastosAll.filter(g => enMarcha.has(g.obra||OBRA) && String(g.fecha).startsWith(mesHoy)).reduce((a,g) => a + (Number(g.monto)||0), 0) + (honMesOn ? honM : 0), honMesOn ? 'gastado este mes en obras, con honorarios' : 'gastado este mes en obras', v => mm(v)]); st.push([ingresosAll.filter(x => enMarcha.has(x.obra) && String(x.fecha).startsWith(mesHoy)).reduce((a,x) => a + (Number(x.monto)||0), 0), 'abonado este mes por clientes', v => mm(v)]); st.push([st[2][0] - st[1][0], 'debería quedarnos este mes (abonado − gastado)', v => (v < 0 ? '−' : '') + mm(Math.abs(v))]); }
   else if (rol !== 'cliente') st.push([datos.reduce((a,d) => a + d.ped, 0), 'pedidos de material abiertos', v => Math.round(v)]);
-  $('hStats').innerHTML = st.map((x,i) => `<div${x[0] < 0 ? ' class="stneg"' : ''}><b data-st="${i}">0</b><span>${esc(x[1])}</span></div>`).join('') + (esSocio ? `<button type="button" id="hHonT" class="btn ${honMesOn ? '' : 'alt'} sm" style="align-self:center" aria-pressed="${honMesOn}">${honMesOn ? '✓ Incluye honorarios del mes' : '+ Sumar honorarios del mes'} (${esc(mm(honM))})</button>` : '');
+  $('hStats').innerHTML = st.map((x,i) => `<div${x[0] < 0 ? ' class="stneg"' : ''}><b data-st="${i}">0</b><span>${esc(x[1])}</span></div>`).join('') + (esSocio ? `<button type="button" id="hHonT" class="btn ${honMesOn ? '' : 'alt'} sm" style="align-self:center" aria-pressed="${honMesOn}">${honMesOn ? '✓ Incluye honorarios del mes' : '+ Sumar honorarios del mes'} (${esc(mm(honM))})</button><button type="button" id="hHonA" class="btn alt sm" style="align-self:center">${honDocs[mesHoy] ? 'Editar honorarios del mes' : 'Anotar honorarios del mes'}</button>` : '');
+  const hha = $('hHonA'); if (hha) hha.onclick = () => abrirHon(mesHoy);
   const hht = $('hHonT'); if (hht) hht.onclick = () => { honMesOn = !honMesOn; try { localStorage.setItem('honMesOn', honMesOn ? '1' : '0'); } catch(_) {} homeSig = ''; renderHome(); };
   st.forEach((x,i) => contar($('hStats').querySelector(`[data-st="${i}"]`), x[0], x[2]));
   $('hGrid').innerHTML = datos.map((d,i) => `<button class="hcard" style="--i:${i}" data-home="${esc(d.k)}">
@@ -1886,9 +1898,33 @@ $('hGrid').onclick = e => { if (e.target.closest('[data-ofi]')) { abrirOf(); ret
 $('hGrid').onpointermove = e => { const c = e.target.closest('.hcard'); if (!c) return; const r = c.getBoundingClientRect(); c.style.setProperty('--mx', (e.clientX - r.left) + 'px'); c.style.setProperty('--my', (e.clientY - r.top) + 'px'); };
 $('bHome').onclick = () => { if (rol === 'contador') { scrollTo(0, 0); return; } if (rol === 'maestro' && (dueno || misObras().length)) { tab('mh'); scrollTo(0, 0); return; } homeOn = true; homeSig = ''; renderHome(); $('home').scrollTop = 0; };
 // Honorarios rendidos = honorarios del contrato × lo que ha pagado el cliente (igual que la columna HONORARIOS del Excel)
-function honMes(k, mes){ { const o = obras[k] || {}; if (!Number(o.contratoTotal) && Number(o.honorariosRendidos)) { const ab = ingresosAll.filter(x => x.obra === k), t = ab.reduce((a,x) => a + (Number(x.monto)||0), 0), m = ab.filter(x => String(x.fecha).startsWith(mes)).reduce((a,x) => a + (Number(x.monto)||0), 0); return t ? Math.round(Number(o.honorariosRendidos) * m / t) : 0; } } const o = obras[k] || {}, tot = Number(o.contratoTotal) || 0, h = (Number(o.honorarios) || 0) + (Number(o.descuento) || 0); if (!tot || !h) return 0; const ab = f => ingresosAll.filter(x => x.obra === k && String(x.fecha).slice(0,7) <= f).reduce((a,x) => a + (Number(x.monto)||0), 0); const d = new Date(mes + '-15T12:00'); d.setMonth(d.getMonth() - 1); const ant = d.toISOString().slice(0,7); return Math.max(0, Math.round(h * (Math.min(1, ab(mes) / tot) - Math.min(1, ab(ant) / tot)))); }
+function honMesAuto(k, mes){ { const o = obras[k] || {}; if (!Number(o.contratoTotal) && Number(o.honorariosRendidos)) { const ab = ingresosAll.filter(x => x.obra === k), t = ab.reduce((a,x) => a + (Number(x.monto)||0), 0), m = ab.filter(x => String(x.fecha).startsWith(mes)).reduce((a,x) => a + (Number(x.monto)||0), 0); return t ? Math.round(Number(o.honorariosRendidos) * m / t) : 0; } } const o = obras[k] || {}, tot = Number(o.contratoTotal) || 0, h = (Number(o.honorarios) || 0) + (Number(o.descuento) || 0); if (!tot || !h) return 0; const ab = f => ingresosAll.filter(x => x.obra === k && String(x.fecha).slice(0,7) <= f).reduce((a,x) => a + (Number(x.monto)||0), 0); const d = new Date(mes + '-15T12:00'); d.setMonth(d.getMonth() - 1); const ant = d.toISOString().slice(0,7); return Math.max(0, Math.round(h * (Math.min(1, ab(mes) / tot) - Math.min(1, ab(ant) / tot)))); }
+
+// Honorarios anotados a mano por mes (honorarios/AAAA-MM = {monto, reparto:{obra:%}}): reemplazan el cálculo automático de ese mes.
+let honDocs = {};
+function honMes(k, mes){ const h = honDocs[mes]; if (h && h.reparto) return Math.round((Number(h.monto) || 0) * (Number(h.reparto[k]) || 0) / 100); return honMesAuto(k, mes); }
+function honRend(k){ let v = honRendAuto(k); for (const mes of Object.keys(honDocs)) { const h = honDocs[mes]; if (!h || !h.reparto) continue; v += honMes(k, mes) - honMesAuto(k, mes); } return Math.max(0, Math.round(v)); }
+function abrirHon(mes){
+  const ks = Object.keys(nombres()).filter(k => !(proyectos[k] || {}).terminada);
+  mes = mes || today().slice(0, 7); $('hnMes').value = mes;
+  const pintar = () => { const m = $('hnMes').value, h = honDocs[m]; $('hnMonto').value = h ? Number(h.monto).toLocaleString('es-CL') : ''; $('hnDel').classList.toggle('hide', !h);
+    const ig = ks.length ? Math.round(10000 / ks.length) / 100 : 0;
+    $('hnObras').innerHTML = ks.map(k => `<div class="two"><div class="f" style="flex:2"><label>${esc(nombres()[k])}</label><span class="pct" data-hnv="${esc(k)}"></span></div><div class="f"><label for="hnP-${esc(k)}">% de la obra</label><input id="hnP-${esc(k)}" data-hnp="${esc(k)}" inputmode="decimal" value="${h && h.reparto ? String(h.reparto[k] || 0).replace('.', ',') : String(ig).replace('.', ',')}"></div></div>`).join('') + '<p class="pct" id="hnSum"></p>'; calc(); };
+  const pnum = v => Number(String(v || '').replace(/\./g, '').replace(',', '.')) || 0;
+  const calc = () => { const tot = pnum($('hnMonto').value); let sum = 0; document.querySelectorAll('[data-hnp]').forEach(i => { const p = Number(String(i.value).replace(',', '.')) || 0; sum += p; const sp = document.querySelector(`[data-hnv="${CSS.escape(i.dataset.hnp)}"]`); if (sp) sp.textContent = mm(Math.round(tot * p / 100)); }); $('hnSum').textContent = 'Suma de %: ' + String(Math.round(sum * 100) / 100).replace('.', ',') + ' %' + (Math.abs(sum - 100) > 0.5 ? ' (debería ser 100 %)' : ''); $('hnSum').style.color = Math.abs(sum - 100) > 0.5 ? '#b91c1c' : ''; return sum; };
+  $('hnMes').onchange = pintar; $('hnMonto').oninput = calc; $('hnObras').oninput = calc;
+  $('hnIg').onclick = () => { const ig = ks.length ? Math.round(10000 / ks.length) / 100 : 0; document.querySelectorAll('[data-hnp]').forEach(i => { i.value = String(ig).replace('.', ','); }); calc(); };
+  $('hnCancel').onclick = () => $('dlgHon').close();
+  $('hnDel').onclick = async () => { const m = $('hnMes').value; try { await db.doc('honorarios/' + m).delete(); $('dlgHon').close(); $('msg').textContent = 'Honorarios de ' + fmtMes(m) + ': vuelve al cálculo automático.'; } catch (e) { $('hnSt').textContent = 'No se pudo: ' + e.message; } };
+  $('frmHon').onsubmit = async ev => { ev.preventDefault(); const m = $('hnMes').value, monto = pnum($('hnMonto').value), sum = calc();
+    if (!m || !monto) { $('hnSt').textContent = 'Falta el mes o el monto.'; return; }
+    if (Math.abs(sum - 100) > 0.5) { $('hnSt').textContent = 'Los % tienen que sumar 100.'; return; }
+    const reparto = {}; document.querySelectorAll('[data-hnp]').forEach(i => { reparto[i.dataset.hnp] = Number(String(i.value).replace(',', '.')) || 0; });
+    try { await db.doc('honorarios/' + m).set({ mes: m, monto, reparto, actualizado: new Date().toISOString() }); $('dlgHon').close(); $('msg').textContent = 'Honorarios de ' + fmtMes(m) + ' guardados.'; } catch (e) { $('hnSt').textContent = 'No se pudo guardar: ' + e.message; } };
+  $('hnSt').textContent = ''; pintar(); $('dlgHon').showModal();
+}
 let honMesOn = (() => { try { return localStorage.getItem('honMesOn') === '1'; } catch(_) { return false; } })();
-function honRend(k){ const o = obras[k] || {}; if (!Number(o.contratoTotal) && Number(o.honorariosRendidos)) return Number(o.honorariosRendidos); const tot = Number(o.contratoTotal) || 0, h = (Number(o.honorarios) || 0) + (Number(o.descuento) || 0); if (!tot || !h) return 0; const ab = ingresosAll.filter(x => x.obra === k).reduce((a,x) => a + (Number(x.monto)||0), 0); return Math.round(h * Math.min(1, ab / tot)); }
+function honRendAuto(k){ const o = obras[k] || {}; if (!Number(o.contratoTotal) && Number(o.honorariosRendidos)) return Number(o.honorariosRendidos); const tot = Number(o.contratoTotal) || 0, h = (Number(o.honorarios) || 0) + (Number(o.descuento) || 0); if (!tot || !h) return 0; const ab = ingresosAll.filter(x => x.obra === k).reduce((a,x) => a + (Number(x.monto)||0), 0); return Math.round(h * Math.min(1, ab / tot)); }
 // Avance real: lo ejecutado (materiales + mano de obra + honorarios) sobre el contrato; por partida, gasto sobre su presupuesto
 function avanceReal(){
   const o = obras[obraId] || {}, tot = Number(o.contratoTotal) || 0, pp = o.presupuesto || {}, gas = gastos.reduce((a,g) => a + (Number(g.monto)||0), 0);
@@ -2736,6 +2772,7 @@ render();
   const timer = setTimeout(() => { if (!loaded) $('msg').textContent = 'Los datos están tardando en llegar…'; }, 10000);
   db.collection('partidas').onSnapshot(s => { partidasAll = {}; s.docs.forEach(d => { partidasAll[d.id] = d.data(); }); render(); }, () => {});
   db.collection('ingresos').onSnapshot(s => { ingresosDocs = s.docs.map(d => Object.assign({ id: d.id }, d.data())); ingresosAll = ingresosDocs.concat(histI); homeSig = ''; render(); }, () => {});
+  db.collection('honorarios').onSnapshot(s => { honDocs = {}; s.docs.forEach(d => { honDocs[d.id] = d.data(); }); homeSig = ''; render(); }, () => {});
   db.collection('oficina').onSnapshot(s => { oficinaDocs = {}; s.docs.forEach(d => { oficinaDocs[d.id] = d.data(); }); homeSig = ''; renderHome(); if ($('dlgOf').open) renderOf(); }, () => {});
   db.collection('historial').onSnapshot(s => { histDocs = {}; s.docs.forEach(d => { histDocs[d.id] = d.data(); }); expandirHist(); }, () => {});
   db.collection('asistenciaHist').onSnapshot(s => { asisHist = s.docs.map(d => Object.assign({ id: d.id }, d.data())); renderMae(); }, () => {});
