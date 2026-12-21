@@ -448,7 +448,8 @@ table.ahc{width:auto!important;border-collapse:separate;border-spacing:2px}table
 <div class="two"><div class="f"><label for="epExt">Extras a cobrar al cliente ($)</label><input id="epExt" inputmode="numeric" placeholder="Ej: 720000"></div>
 <div class="f"><label for="epExtTxt">Detalle del extra</label><input id="epExtTxt" placeholder="Ej: Retiro de material del terreno"></div></div>
 <p class="pct" style="margin:0" id="epExtHint"></p>
-<div class="two"><div class="f"><label for="epMeta">Proyección: % del pago anterior usado a la fecha de corte</label><input id="epMeta" inputmode="decimal" placeholder="Ej: 98,5"></div><div></div></div>
+<label style="display:flex;gap:10px;align-items:center;min-height:40px"><input id="epConProy" type="checkbox" style="width:22px;height:22px;min-height:auto"> Incluir proyección a la fecha de corte (si no la marcas, el estado de pago muestra solo lo real a hoy)</label>
+<div class="two" id="epProyBox"><div class="f"><label for="epMeta">Proyección: % del pago anterior usado a la fecha de corte</label><input id="epMeta" inputmode="decimal" placeholder="Ej: 98,5"></div><div></div></div>
 <p class="pct" style="margin:0">El estado de pago muestra en qué se usó lo que pagó el cliente (gasto por categoría y honorarios) y cobra el anticipo del próximo mes más los extras. Lo que no se gastó no se descuenta.</p>
 </div>
 <div id="repEp"></div>
@@ -815,7 +816,7 @@ Subir factura
 <h3>Dejar la app en la pantalla del teléfono</h3>
 <p style="margin:0">Así queda un ícono fijo, como cualquier aplicación, y no hay que buscar el link.</p>
 <div class="ins-pasos" id="insPasos"></div>
-<p class="pct" style="margin:0">Enlace de la app: <a href="https://claude.ai/artifact/3RZv1aNMTYVzFx2fwWLHXg" target="_blank" rel="noopener noreferrer">claude.ai/artifact/3RZv1aNMTYVzFx2fwWLHXg</a></p>
+<p class="pct" style="margin:0">Enlace de la app: <a href="https://pa-mas.web.app" target="_blank" rel="noopener noreferrer">pa-mas.web.app</a></p>
 <div class="acts"><button type="button" id="insCerrar" class="btn alt">Cerrar</button><button type="button" id="insListo" class="btn">Ya lo hice</button></div>
 </form>
 </dialog>
@@ -1363,7 +1364,7 @@ $('docs').onclick = async e => {
   }
 };
 // Visor de planos dentro de la app (PDF con pdf.js, fotos con <img>)
-const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+const PDFJS = '/lib/pdfjs/';
 let pdfjsP = null, vDoc = null, vZoom = 1, vToken = 0;
 function cargarScript(src){ return new Promise((ok, mal) => { const sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = mal; document.head.appendChild(sc); }); }
 function pdfjs(){ if (!pdfjsP) pdfjsP = cargarScript(PDFJS + 'pdf.worker.min.js').then(() => cargarScript(PDFJS + 'pdf.min.js')).then(() => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.js'; return window.pdfjsLib; }).catch(e => { pdfjsP = null; throw e; }); return pdfjsP; }
@@ -2129,7 +2130,7 @@ $('frmN').onsubmit = async e => {
 
 // ---------- Libro en PDF ----------
 let jspdfP = null;
-function cargarJsPDF(){ if (!jspdfP) jspdfP = cargarScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js').then(() => window.jspdf.jsPDF).catch(e => { jspdfP = null; throw e; }); return jspdfP; }
+function cargarJsPDF(){ if (!jspdfP) jspdfP = cargarScript('/lib/jspdf.umd.min.js').then(() => window.jspdf.jsPDF).catch(e => { jspdfP = null; throw e; }); return jspdfP; }
 $('bLibPdf').onclick = async () => {
   const v = libro().slice().reverse();
   if (!v.length) { $('msg').textContent = 'El libro no tiene anotaciones todavía.'; return; }
@@ -2605,12 +2606,17 @@ $('frmSM').onsubmit = async e => {
 };
 
 // ---------- Reportes ----------
+let epDocs = {};
+// valores del estado de pago N° 2 aprobado (borrador del 18-12), por si no hay nada guardado
+const EP_BASE = { 'casa-montero': { corte: '2027-01-01', n: '2', ant: 10, antTxt: 'Anticipo para cubrir enero', ext: 720000, extTxt: 'Retiro de material del terreno', meta: 98.5, proy: { 'A-1': 70, 'A.1': 70, 'A-2': 93, 'A.2': 93 }, conProy: true } };
+function epRaw(){ let c = null; if (epDocs[obraId]) c = epDocs[obraId]; if (!c) { try { c = JSON.parse(localStorage.getItem('ep-' + obraId) || 'null'); } catch(_) {} } if (!c) c = EP_BASE[obraId] ? JSON.parse(JSON.stringify(EP_BASE[obraId])) : {}; return c; }
+function epSave(raw){ epDocs[obraId] = raw; try { localStorage.setItem('ep-' + obraId, JSON.stringify(raw)); } catch(_) {} try { db.collection('estadosPago').doc(obraId).set(Object.assign({}, raw, { actualizado: new Date().toISOString() })).catch(() => {}); } catch(_) {} }
 function epCfg(){
-  let c = {}; try { c = JSON.parse(localStorage.getItem('ep-' + obraId) || '{}'); } catch(_) {}
-  return { corte: c.corte || today(), n: c.n || '', modo: 'real', ant: Number(c.ant) || 0, antTxt: c.antTxt || '', ext: Number(c.ext) || 0, extTxt: c.extTxt || '', proy: c.proy || {}, meta: Number(c.meta) || 0 };
+  const c = epRaw();
+  return { corte: c.corte || today(), n: c.n || '', modo: 'real', ant: Number(c.ant) || 0, antTxt: c.antTxt || '', ext: Number(c.ext) || 0, extTxt: c.extTxt || '', proy: c.conProy !== false ? (c.proy || {}) : {}, proyGuardada: c.proy || {}, meta: c.conProy !== false ? (Number(c.meta) || 0) : 0, metaGuardada: Number(c.meta) || 0, conProy: c.conProy !== false };
 }
-function epGuardar(){ try { localStorage.setItem('ep-' + obraId, JSON.stringify({ corte: $('epCorte').value, n: $('epN').value, ant: String($('epAnt').value).replace(',', '.'), antTxt: $('epAntTxt').value, ext: numero($('epExt').value), extTxt: $('epExtTxt').value, meta: String($('epMeta').value).replace(',', '.'), proy: epCfg().proy })); } catch(_) {} renderRep(); }
-['epCorte','epN','epMeta','epAnt','epAntTxt','epExt','epExtTxt'].forEach(id => $(id).addEventListener('change', epGuardar));
+function epGuardar(){ try { epSave(({ corte: $('epCorte').value, n: $('epN').value, ant: String($('epAnt').value).replace(',', '.'), antTxt: $('epAntTxt').value, ext: numero($('epExt').value), extTxt: $('epExtTxt').value, meta: String($('epMeta').value).replace(',', '.'), proy: epCfg().proyGuardada, conProy: $('epConProy').checked })); } catch(_) {} renderRep(); }
+['epCorte','epN','epMeta','epAnt','epAntTxt','epExt','epExtTxt','epConProy'].forEach(id => $(id).addEventListener('change', epGuardar));
 function progGantt(t, corte){
   if (!t || !(t.durSem > 0)) return 0;
   const fin = new Date(corte + 'T00:00:00'); fin.setDate(fin.getDate() + 1);
@@ -2666,7 +2672,7 @@ let repTodas = false;
 function renderRep(){
   if (!esSocio || vista !== 'rep') return;
   const c = cruce();
-  if (document.activeElement === document.body || !document.activeElement.closest('#vRep')) { $('epCorte').value = c.cfg.corte; $('epN').value = c.cfg.n; $('epAnt').value = c.cfg.ant || ''; $('epAntTxt').value = c.cfg.antTxt; $('epExt').value = c.cfg.ext || ''; $('epExtTxt').value = c.cfg.extTxt; $('epMeta').value = c.cfg.meta || ''; }
+  if (document.activeElement === document.body || !document.activeElement.closest('#vRep')) { $('epCorte').value = c.cfg.corte; $('epN').value = c.cfg.n; $('epAnt').value = c.cfg.ant || ''; $('epAntTxt').value = c.cfg.antTxt; $('epExt').value = c.cfg.ext || ''; $('epExtTxt').value = c.cfg.extTxt; $('epMeta').value = c.cfg.metaGuardada || ''; $('epConProy').checked = c.cfg.conProy; } $('epProyBox').classList.toggle('hide', !c.cfg.conProy);
   const kx = gastos.filter(g => g.categoria === 'K').reduce((a,g) => a + (Number(g.monto)||0), 0);
   $('epExtHint').textContent = kx ? 'En gastos hay ' + clp(kx) + ' en «Extra clientes».' : '';
   const pc = (v, t) => t ? (v / t * 100).toFixed(1).replace('.', ',') + ' %' : '—';
@@ -2691,7 +2697,7 @@ ${c.total > 0 ? '<div class="acts" style="justify-content:flex-start"><button id
   const act = c.filas.filter(f => f.avance > 0 || c.cfg.proy[f.codigo] != null || (tMap[f.codigo] && tMap[f.codigo].durSem > 0 && tMap[f.codigo].inicioSem <= wCorte));
   const real = cod => Math.min(100, Number((tMap[cod] || {}).avance) || 0);
   $('repGraf').innerHTML = !c.filas.length ? '<div class="pct">Esta obra no tiene partidas cargadas.</div>' : act.map(f => `<div class="cbar" style="grid-template-columns:minmax(0,1fr) 76px"><div><div style="font-size:13px">${esc(f.codigo + ' ' + f.nombre)}${c.cfg.proy[f.codigo] != null ? ' <span class="pct">(proyectado; real ' + real(f.codigo) + ' %)</span>' : ''}</div><span class="bar"><i style="width:${f.avance}%"></i></span></div><input data-proy="${esc(f.codigo)}" inputmode="numeric" value="${f.avance}" aria-label="Avance de ${esc(f.codigo)} al corte (%)" style="height:36px;text-align:right;padding:0 8px"></div>`).join('') + '<div class="pct">Partidas que según la carta Gantt ya debieron empezar a la fecha de corte, más las que tienen avance.</div>';
-  $('repGraf').querySelectorAll('[data-proy]').forEach(inp => inp.onchange = () => { const cfg = epCfg(), cod = inp.dataset.proy, v = String(inp.value).trim(); if (v === '' || Number(v) === real(cod)) delete cfg.proy[cod]; else cfg.proy[cod] = Math.max(0, Math.min(100, Number(v) || 0)); try { localStorage.setItem('ep-' + obraId, JSON.stringify(cfg)); } catch(_) {} renderRep(); });
+  $('repGraf').querySelectorAll('[data-proy]').forEach(inp => inp.onchange = () => { const raw = JSON.parse(JSON.stringify(epRaw())); raw.proy = raw.proy || {}; const cod = inp.dataset.proy, v = String(inp.value).trim(); if (v === '' || Number(v) === real(cod)) delete raw.proy[cod]; else { raw.proy[cod] = Math.max(0, Math.min(100, Number(v) || 0)); raw.conProy = true; } epSave(raw); renderRep(); });
   const b = $('bEpInf'); if (b) b.onclick = () => { $('bInforme').onclick(); $('iEpM').value = String(saldo); $('iEpN').value = c.cfg.n || String(informes.filter(i => i.obra === obraId && i.ep).length + 2); };
   if (!c.filas.length) { $('repMo').innerHTML = '<div class="empty">Esta obra no tiene partidas con valor de mano de obra cargadas. Hoy solo Casa Montero las tiene.</div>'; }
   else {
@@ -2726,7 +2732,7 @@ ${c.sinP.n ? `<div class="aviso"><span>${c.sinP.n} ${c.sinP.n === 1 ? 'pago' : '
 ${c.porCat.map(x => { const q = x.ppto - x.mat - x.mo; return `<tr><td>${esc(x.n)}</td><td>${x.avance} %</td><td>${x.ppto ? clp(x.ppto) : '—'}</td><td>${clp(x.mat)}</td><td>${clp(x.mo)}</td><td>${clp(x.valorMO)}</td><td class="${x.ppto ? (q < 0 ? 'neg' : 'pos') : ''}">${x.ppto ? clp(q) : '—'}</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="empty">Sin datos todavía.</div>';
 }
 let xlsxP = null;
-function cargarXlsx(){ if (!xlsxP) xlsxP = cargarScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js').then(() => window.XLSX).catch(e => { xlsxP = null; throw e; }); return xlsxP; }
+function cargarXlsx(){ if (!xlsxP) xlsxP = cargarScript('/lib/xlsx.full.min.js').then(() => window.XLSX).catch(e => { xlsxP = null; throw e; }); return xlsxP; }
 $('bXlsx').onclick = async () => {
   if (!downloads) { $('msg').textContent = 'La descarga no está disponible aquí.'; return; }
   $('msg').textContent = 'Preparando el Excel…';
@@ -2758,8 +2764,8 @@ $('bEpPdf').onclick = async () => {
     const pc = (v, tt) => tt ? (v / tt * 100).toFixed(1).replace('.', ',') + ' %' : '';
     t('Estado de avance: uso de lo pagado', M, 11, true); y += 6;
     const hoyTxt = fdate(today()).slice(0, 5);
-    t('Ítem', M, 8, true); t('Gastado al ' + hoyTxt, 100, 8, true, 'right'); t(c.proyTot ? 'Proyectado' : '', 124, 8, true, 'right'); t('Total', 148, 8, true, 'right'); t('% su ppto.', 170, 8, true, 'right'); t('% contrato', W - M, 8, true, 'right'); y += 2; doc.setDrawColor(180); doc.line(M, y, W - M, y); y += 5;
-    const lin = (n, r, p, g, p1, p2, bold) => { pg(); t(doc.splitTextToSize(n, 60)[0], M, 8.5, bold); t(clp(r), 100, 8.5, bold, 'right'); t(p ? clp(p) : '', 124, 8.5, bold, 'right'); t(clp(g), 148, 8.5, bold, 'right'); t(p1, 170, 8.5, bold, 'right'); t(p2, W - M, 8.5, bold, 'right'); y += 6; };
+    t('Ítem', M, 8, true); if (c.proyTot) { t('Gastado al ' + hoyTxt, 100, 8, true, 'right'); t('Proyectado', 124, 8, true, 'right'); t('Total', 148, 8, true, 'right'); } else t('Gastado al ' + hoyTxt, 148, 8, true, 'right'); t('% su ppto.', 170, 8, true, 'right'); t('% contrato', W - M, 8, true, 'right'); y += 2; doc.setDrawColor(180); doc.line(M, y, W - M, y); y += 5;
+    const lin = (n, r, p, g, p1, p2, bold) => { pg(); t(doc.splitTextToSize(n, 90)[0], M, 8.5, bold); if (c.proyTot) { t(clp(r), 100, 8.5, bold, 'right'); t(p ? clp(p) : '', 124, 8.5, bold, 'right'); } t(clp(g), 148, 8.5, bold, 'right'); t(p1, 170, 8.5, bold, 'right'); t(p2, W - M, 8.5, bold, 'right'); y += 6; };
     for (const x of c.rend.filter(x => x.total)) lin(x.n, x.real, x.proy, x.total, pc(x.total, x.ppto), pc(x.total, c.contrato));
     doc.line(M, y - 3, W - M, y - 3); y += 1;
     lin('Total ejecutado', c.realTot, c.proyTot, c.rendido, '', pc(c.rendido, c.contrato), true);
@@ -2889,6 +2895,7 @@ render();
   const timer = setTimeout(() => { if (!loaded) $('msg').textContent = 'Los datos están tardando en llegar…'; }, 10000);
   db.collection('partidas').onSnapshot(s => { partidasAll = {}; s.docs.forEach(d => { partidasAll[d.id] = d.data(); }); render(); }, () => {});
   db.collection('ingresos').onSnapshot(s => { ingresosDocs = s.docs.map(d => Object.assign({ id: d.id }, d.data())); ingresosAll = ingresosDocs.concat(histI); homeSig = ''; render(); }, () => {});
+  db.collection('estadosPago').onSnapshot(s => { epDocs = {}; s.docs.forEach(d => { epDocs[d.id] = d.data(); }); try { if (document.getElementById('vRep') && !$('vRep').classList.contains('hide')) renderRep(); } catch(_) {} }, () => {});
   db.doc('config/banco').onSnapshot(d => { bancoDoc = d.exists ? d.data() : null; renderCaja(); }, () => {});
   db.collection('caja').onSnapshot(s => { cajaAll = s.docs.map(d => Object.assign({ id: d.id }, d.data())); renderCaja(); }, () => {});
   db.collection('honorarios').onSnapshot(s => { honDocs = {}; s.docs.forEach(d => { honDocs[d.id] = d.data(); }); homeSig = ''; render(); }, () => {});
