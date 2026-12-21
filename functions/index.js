@@ -15,7 +15,7 @@ const hoySantiago = () => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year:
 
 async function enviar(tokens, title, body){
   const t = [...new Set(tokens.filter(Boolean))]; if (!t.length) return;
-  const r = await getMessaging().sendEachForMulticast({ tokens: t, notification: { title, body }, webpush: { fcmOptions: { link: '/' }, notification: { icon: '/icons/icon-192.png' } } });
+  const r = await getMessaging().sendEachForMulticast({ tokens: t, notification: { title, body }, webpush: { fcmOptions: { link: '/' }, notification: { icon: '/icons/icon-192-v3.png' } } });
   // Borra direcciones de avisos que ya no sirven (app desinstalada, etc.).
   const malos = []; r.responses.forEach((x, i) => { if (!x.success && /registration-token-not-registered|invalid-argument/.test((x.error && x.error.code) || '')) malos.push(t[i]); });
   if (malos.length) { const s = await db.collection('avisos').where('token', 'in', malos.slice(0, 30)).get(); await Promise.all(s.docs.map(d => d.ref.delete())); }
@@ -57,3 +57,43 @@ exports.limpiarFotos = onSchedule({ schedule: '30 3 * * *', timeZone: TZ, region
     try { await bucket.file('a/' + d.id).delete({ ignoreNotFound: true }); await d.ref.delete(); } catch (e) { console.warn('no se pudo borrar', d.id, e.message); }
   }
 });
+
+// volcarPlanilla: lunes a sábado 19:15 (Santiago) copia lo que hay en PA+ (facturas, pagos, abonos y
+// asistencia de los últimos 45 días) a la pestaña «PA+ datos» de la planilla 2027. Desde ahí la carga
+// diaria de las 19:31 lo ordena en la pestaña de cada obra y en ASISTENCIA. La planilla debe estar
+// compartida como Editor con la cuenta de servicio de las funciones.
+const { GoogleAuth } = require('google-auth-library');
+const PLANILLA = '1G4ZJSZeYcqOL-LUL8sp-8E8DO0KL176gllnPLiFmtxk', PESTANA = 'PA+ datos';
+
+async function sheets(metodo, ruta, cuerpo){
+  const cli = await new GoogleAuth({ scopes: ['https://www.googleapis.com/auth/spreadsheets'] }).getClient();
+  const r = await cli.request({ url: 'https://sheets.googleapis.com/v4/spreadsheets/' + PLANILLA + ruta, method: metodo, data: cuerpo });
+  return r.data;
+}
+
+async function volcar(){
+  const hoy = hoySantiago(), d = new Date(hoy + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - 45);
+  const desde = d.toISOString().slice(0, 10);
+  const [gas, ing, man, dias, maes, proys] = await Promise.all([
+    db.collection('gastos').where('fecha', '>=', desde).get(), db.collection('ingresos').where('fecha', '>=', desde).get(),
+    db.collection('asistenciaManual').where('fecha', '>=', desde).get(), db.collectionGroup('dias').where('fecha', '>=', desde).get(),
+    db.collection('maestros').get(), db.collection('proyectos').get()
+  ]);
+  const porUid = {}; maes.docs.forEach(m => { const x = m.data(); if (x.userId) porUid[x.userId] = { id: m.id, nombre: x.nombre }; });
+  const nomM = {}; maes.docs.forEach(m => { nomM[m.id] = m.data().nombre || m.id; });
+  const nomO = {}; proys.docs.forEach(p => { nomO[p.id] = p.data().nombre || p.id; });
+  const filas = [['tipo', 'id', 'fecha', 'obra', 'n_factura', 'detalle', 'monto', 'proveedor', 'categoria', 'partida', 'maestro', 'asistencia', 'entrada', 'salida', 'cargado']];
+  gas.docs.forEach(g => { const x = g.data(); filas.push([x.categoria === 'J' ? 'pago_maestro' : 'gasto', g.id, x.fecha || '', nomO[x.obra] || x.obra || '', x.nFactura || '', x.descripcion || '', Number(x.monto) || 0, x.proveedor || '', x.categoria || '', x.partida || '', x.maestro ? (nomM[x.maestro] || x.maestro) : '', '', '', '', x.creadoEn || '']); });
+  ing.docs.forEach(g => { const x = g.data(); filas.push(['abono', g.id, x.fecha || '', nomO[x.obra] || x.obra || '', '', x.nota || '', Number(x.monto) || 0, '', '', '', '', '', '', '', x.creadoEn || '']); });
+  man.docs.forEach(g => { const x = g.data(); if (!x.presente && !x.ausente) return; filas.push(['asistencia', g.id, x.fecha || '', nomO[x.obra] || x.obra || '', '', 'marcado por el Jefe', '', '', '', '', nomM[x.maestro] || x.maestro || '', x.ausente ? 'X' : (x.codigo || '✓'), '', '', x.marcadoEn || '']); });
+  dias.docs.forEach(g => { if (g.ref.parent.parent.parent.id !== 'asistencia') return; const x = g.data(), m = porUid[g.ref.parent.parent.id] || {}; filas.push(['asistencia', g.id, x.fecha || '', nomO[x.obra] || x.obra || '', '', 'marcó en su celular', '', '', '', '', m.nombre || x.nombre || '', x.entrada ? '✓' : '', x.entrada ? String(x.entrada.hora || x.entrada.t || x.entrada).slice(0, 25) : '', x.salida ? String(x.salida.hora || x.salida.t || x.salida).slice(0, 25) : '', '']); });
+  filas.splice(1, filas.length, ...filas.slice(1).sort((a, b) => String(a[2]).localeCompare(String(b[2])) || String(a[0]).localeCompare(String(b[0]))));
+  const meta = await sheets('GET', '?fields=sheets.properties.title');
+  if (!(meta.sheets || []).some(s => s.properties.title === PESTANA)) await sheets('POST', ':batchUpdate', { requests: [{ addSheet: { properties: { title: PESTANA } } }] });
+  const rango = encodeURIComponent("'" + PESTANA + "'");
+  await sheets('POST', '/values/' + rango + ':clear', {});
+  await sheets('PUT', '/values/' + encodeURIComponent("'" + PESTANA + "'!A1") + '?valueInputOption=RAW', { values: [['Copia automática de PA+ · ' + new Date().toLocaleString('es-CL', { timeZone: TZ }) + ' · desde ' + desde + ' · no editar']].concat(filas) });
+  return filas.length - 1;
+}
+
+exports.volcarPlanilla = onSchedule({ schedule: '15 19 * * 1-6', timeZone: TZ, region: 'us-central1' }, async () => { console.log('filas', await volcar()); });

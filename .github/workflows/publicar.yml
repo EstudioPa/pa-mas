@@ -24,4 +24,7 @@ jobs:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
         run: |
           if [ ! -s "$RUNNER_TEMP/sa.json" ] || grep -q PENDIENTE .firebaserc; then echo "Aún no está configurado Firebase: no se publica."; exit 0; fi
+          gcloud auth activate-service-account --key-file="$RUNNER_TEMP/sa.json" --quiet || true
+          gcloud services enable sheets.googleapis.com --project pa-mas --quiet || echo "No se pudo activar la API de Sheets"
           npx --yes firebase-tools@16 deploy --non-interactive --force
+          gcloud functions describe volcarPlanilla --region us-central1 --project pa-mas --format='value(serviceConfig.serviceAccountEmail)' || true
