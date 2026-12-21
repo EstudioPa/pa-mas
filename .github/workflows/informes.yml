@@ -1,0 +1,29 @@
+# Lista (y opcionalmente borra) los informes de avance publicados al cliente.
+name: Informes al cliente
+on:
+  workflow_dispatch:
+    inputs:
+      borrar:
+        description: 'Ids a borrar, separados por coma (vacío = solo listar)'
+        required: false
+        default: ''
+jobs:
+  informes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci || npm install
+        working-directory: functions
+      - name: Clave de Firebase
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+      - name: Informes
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+          BORRAR: ${{ github.event.inputs.borrar }}
+          NODE_PATH: functions/node_modules
+        run: node tools/informes.js

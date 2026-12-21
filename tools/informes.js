@@ -1,0 +1,12 @@
+// Lista los informes de avance publicados al cliente y, si se le pasan ids, los borra.
+const admin = require('firebase-admin');
+admin.initializeApp({ projectId: 'pa-mas' });
+(async () => {
+  const db = admin.firestore();
+  const borrar = String(process.env.BORRAR || '').split(',').map(s => s.trim()).filter(Boolean);
+  const s = await db.collection('informes').get();
+  const v = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
+  console.log('INFORMES: ' + v.length);
+  for (const i of v) console.log(['INF', i.id, i.obra, i.fecha, JSON.stringify(i.titulo || ''), 'avance=' + i.avanceGeneral, 'ep=' + (i.ep ? i.ep.monto : ''), 'fotos=' + (i.fotos || []).length].join(' | '));
+  for (const id of borrar) { if (!v.find(x => x.id === id)) { console.log('NO EXISTE ' + id); continue; } await db.collection('informes').doc(id).delete(); console.log('BORRADO ' + id); }
+})().catch(e => { console.error(e); process.exit(1); });
