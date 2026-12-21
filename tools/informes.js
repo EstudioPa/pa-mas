@@ -1,8 +1,9 @@
 // Lista los informes de avance publicados al cliente y, si se le pasan ids, los borra.
-const admin = require('firebase-admin');
-admin.initializeApp({ projectId: 'pa-mas' });
+const { initializeApp } = require('firebase-admin/app');
+const { getFirestore } = require('firebase-admin/firestore');
+initializeApp({ projectId: 'pa-mas' });
 (async () => {
-  const db = admin.firestore();
+  const db = getFirestore();
   const borrar = String(process.env.BORRAR || '').split(',').map(s => s.trim()).filter(Boolean);
   const s = await db.collection('informes').get();
   const v = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
