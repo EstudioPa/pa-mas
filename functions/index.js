@@ -21,7 +21,7 @@ async function enviar(tokens, title, body){
   if (malos.length) { const s = await db.collection('avisos').where('token', 'in', malos.slice(0, 30)).get(); await Promise.all(s.docs.map(d => d.ref.delete())); }
 }
 
-exports.avisoNueve = onSchedule({ schedule: '0 9 * * 1-5', timeZone: TZ, region: 'southamerica-west1' }, async () => {
+exports.avisoNueve = onSchedule({ schedule: '0 9 * * 1-5', timeZone: TZ, region: 'us-central1' }, async () => {
   const hoy = hoySantiago(), anio = hoy.slice(0, 4), md = hoy.slice(5);
   const [maes, proys, dias, manual, hist, avisos] = await Promise.all([
     db.collection('maestros').get(), db.collection('proyectos').get(),
@@ -46,7 +46,7 @@ exports.avisoNueve = onSchedule({ schedule: '0 9 * * 1-5', timeZone: TZ, region:
   await enviar(av.filter(a => a.rol === 'jefe').map(a => a.token), 'PA+ · Sin marcar a las 9', (faltan.length === 1 ? 'No ha marcado: ' : 'No han marcado: ') + nombres);
 });
 
-exports.limpiarFotos = onSchedule({ schedule: '30 3 * * *', timeZone: TZ, region: 'southamerica-west1' }, async () => {
+exports.limpiarFotos = onSchedule({ schedule: '30 3 * * *', timeZone: TZ, region: 'us-central1' }, async () => {
   const limite = new Date(); limite.setFullYear(limite.getFullYear() - 2);
   const viejas = await db.collection('blobs').where('foto', '==', true).where('creado', '<', limite.toISOString()).limit(400).get();
   if (viejas.empty) return;
