@@ -439,7 +439,7 @@ table.ahc{width:auto!important;border-collapse:separate;border-spacing:2px}table
 <div id="libro" class="list"></div>
 </section>
 <section id="vRep" class="hide">
-<div class="tools"><button id="bXlsx" class="btn alt sm">Descargar reporte en Excel</button><button id="bEpPdf" class="btn alt sm">Estado de pago en PDF</button><button id="bEpArq" class="btn alt sm">Estado de pago para el arquitecto (PDF)</button></div>
+<div class="tools"><button id="bXlsx" class="btn alt sm">Descargar reporte en Excel</button><button id="bEpPdf" class="btn alt sm">Estado de pago en PDF</button><button id="bEpArq" class="btn alt sm">Estado de pago para el arquitecto (PDF)</button><button id="bPar" class="btn alt sm">Asignar gastos a partidas</button></div>
 <h2>Estado de pago</h2>
 <div class="rcard">
 <div class="two"><div class="f"><label for="epCorte">Fecha de corte</label><input id="epCorte" type="date"></div>
@@ -739,6 +739,17 @@ Subir factura
 <div class="acts"><button type="button" id="agCancel" class="btn alt">Cerrar</button><button type="submit" class="btn">Guardar en la agenda</button></div>
 <h4 style="margin:16px 0 6px">Próximos</h4>
 <div id="agLista" class="abonos"></div>
+</form>
+</dialog>
+
+<dialog id="dlgPar">
+<form class="dlg" id="frmPar" method="dialog">
+<h3>Asignar gastos a partidas</h3>
+<p class="pct" style="margin:0 0 8px">Elige la partida de cada compra. El % real de cada partida en el estado de pago = lo comprado y pagado en ella ÷ su presupuesto.</p>
+<label style="display:flex;gap:8px;align-items:center;margin:0 0 8px"><input type="checkbox" id="parSolo" checked> Ver solo los que no tienen partida</label>
+<div id="parRes" class="pct" style="margin:0 0 8px"></div>
+<div id="parLista" class="abonos"></div>
+<div class="acts"><button type="button" id="parCerrar" class="btn alt">Cerrar</button></div>
 </form>
 </dialog>
 
@@ -3027,6 +3038,20 @@ $('bXlsx').onclick = async () => {
 };
 // Estado de pago «típico» para el arquitecto / mandante: valorizado según el presupuesto del contrato.
 // Sin datos internos (gastos reales, proyección, ganancias). Valor de cada partida = materiales + mano de obra del presupuesto.
+// Asignar gastos a partidas (pedido 22-12): lista simple, un selector por compra; al elegir partida también queda su categoría.
+function pintaPar(){ const ls = (partidasAll[obraId] && partidasAll[obraId].lista) || [], solo = $('parSolo').checked;
+  const mats = gastos.filter(g => !g.hist && g.categoria !== 'J' && g.categoria !== 'K'), sinP = mats.filter(g => !g.partida || !ls.some(x => x.codigo === g.partida));
+  $('parRes').textContent = sinP.length + ' de ' + mats.length + ' compras sin partida (' + clp(sinP.reduce((a, g) => a + (Number(g.monto) || 0), 0)) + ').';
+  const v = (solo ? sinP : mats).slice().sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || '')));
+  setHTML($('parLista'), v.length ? v.map(g => { const op = ls.filter(x => !g.categoria || String(x.codigo).startsWith(g.categoria + '.')), op2 = op.length ? op : ls;
+    return `<div class="abono" style="display:block;text-align:left"><div><b>${esc(clp(g.monto))}</b> · ${esc(fdate(g.fecha))} · ${esc(g.proveedor || '')}</div><div class="pct">${esc(g.descripcion || 'Sin detalle')} · ${esc(CATNAME[g.categoria] || 'Sin categoría')}</div>
+    <select data-ppar="${esc(g.id)}" style="width:100%;margin-top:6px" aria-label="Partida"><option value="">Sin partida</option>${op2.map(x => `<option value="${esc(x.codigo)}" ${g.partida === x.codigo ? 'selected' : ''}>${esc(x.codigo + ' ' + cap(x.nombre))}</option>`).join('')}</select></div>`; }).join('') : '<div class="empty">Todas las compras tienen partida. 👍</div>'); }
+$('bPar').onclick = () => { pintaPar(); $('dlgPar').showModal(); };
+$('parCerrar').onclick = () => $('dlgPar').close();
+$('parSolo').onchange = pintaPar;
+$('parLista').addEventListener('change', async e => { const sl = e.target.closest('[data-ppar]'); if (!sl || !db) return; const g = gastosAll.find(y => y.id === sl.dataset.ppar); if (!g || g.hist) return;
+  const upd = { partida: sl.value }; if (sl.value) upd.categoria = sl.value.charAt(0); sl.disabled = true;
+  try { await sinEsperar(db.doc('gastos/' + g.id).update(upd)); Object.assign(g, upd); toast(sl.value ? 'Asignado a ' + sl.value + '.' : 'Quitada la partida.'); setTimeout(pintaPar, 600); } catch (err) { toast('No se pudo asignar la partida.'); console.warn(err); } finally { sl.disabled = false; } });
 let epArqBlob = false;
 $('bEpArq').onclick = async () => {
   if (!downloads && !epArqBlob) { $('msg').textContent = 'La descarga no está disponible aquí.'; return; }
@@ -3037,10 +3062,12 @@ $('bEpArq').onclick = async () => {
     const t = (s, x, size, bold, al, col) => { doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setFontSize(size); doc.setTextColor(...(col || [20, 20, 20])); doc.text(String(s), x, y, al ? { align: al } : undefined); };
     const pc = v => (Math.round(v * 10) / 10).toFixed(1).replace('.', ',') + ' %';
     const val = f => (Number(f.base) || 0) + (Number(f.valorMO) || 0);
-    const filas = c.filas.filter(f => f.cat >= 'A' && f.cat <= 'I'), directo = filas.reduce((a, f) => a + val(f), 0);
+    // % real de cada partida = lo comprado (gastos con esa partida) + M.O. pagada en ella, sobre su valor (pedido 22-12); al corte nunca menos que lo real
+    const compP = {}; gastos.filter(g => g.categoria !== 'J' && g.partida && String(g.fecha || '') <= c.cfg.corte).forEach(g => { compP[g.partida] = (compP[g.partida] || 0) + (Number(g.monto) || 0); });
+    const filas = c.filas.filter(f => f.cat >= 'A' && f.cat <= 'I').map(f => { const v = val(f), rr = Math.max(f.real || 0, v ? Math.min(100, ((compP[f.codigo] || 0) + f.pagado) / v * 100) : 0); return Object.assign({}, f, { rr, avance: Math.max(Math.min(100, f.avance), rr) }); }), directo = filas.reduce((a, f) => a + val(f), 0);
     const contrato = c.contrato || directo, gg = Math.max(0, contrato - directo);
     const ejec = filas.reduce((a, f) => a + val(f) * Math.min(100, f.avance) / 100, 0), avDir = directo ? ejec / directo * 100 : 0;
-    const rDir = directo ? filas.reduce((a, f) => a + val(f) * Math.min(100, f.real, f.avance) / 100, 0) / directo * 100 : 0, ggEj = gg * avDir / 100, ejTot = ejec + ggEj, avTot = contrato ? ejTot / contrato * 100 : 0;
+    const rDir = directo ? filas.reduce((a, f) => a + val(f) * f.rr / 100, 0) / directo * 100 : 0, ggEj = gg * avDir / 100, ejTot = ejec + ggEj, avTot = contrato ? ejTot / contrato * 100 : 0;
     let logo = null; try { const r = await fetch('logo-negro.jpg'); if (r.ok) logo = new Uint8Array(await r.arrayBuffer()); } catch (_) {}
     const cabeza = (primera) => { y = M; if (logo) doc.addImage(logo, 'JPEG', M, y - 2, 52, 8.2);
       t('ESTADO DE PAGO N° ' + (c.cfg.n || ''), W - M, 13, true, 'right'); y += 5; t(nom + ' · corte al ' + fdate(c.cfg.corte), W - M, 9, false, 'right', [90, 90, 90]); y += 8;
@@ -3062,12 +3089,12 @@ $('bEpArq').onclick = async () => {
       t(clp(Math.round(mP)), 230, z, bold, 'right', cc); t(clp(Math.round(mA)), 256, z, bold, 'right', cc); t(clp(Math.round(v - mA)), W - M - 1, z, bold, 'right', cc); y += 5; };
     cabeza(true); t('1. Avance valorizado según presupuesto', M, 10.5, true); y += 6; enc();
     // Solo partidas con avance (pedido 22-12); el subtotal de la categoría y el costo directo siguen siendo los del presupuesto completo.
-    const cats = [...new Set(filas.filter(f => f.avance > 0).map(f => f.cat))].sort();
+    const cats = [...new Set(filas.filter(f => f.avance > 0).map(f => f.cat))].sort(); // incluye partidas con compras aunque no tengan meta
     for (const k of cats) { const fs = filas.filter(f => f.cat === k), tv = fs.reduce((a, f) => a + val(f), 0), te = fs.reduce((a, f) => a + val(f) * Math.min(100, f.avance) / 100, 0);
       if (y > H - 26) { doc.addPage(); cabeza(false); enc(); }
       t(String(CATNAME[k] || k).toUpperCase(), M + 1, 8, true, null, [138, 108, 79]); y += 5;
-      for (const f of fs.filter(f => f.avance > 0)) linea(f.codigo, f.nombre, val(f), Math.min(100, f.real, f.avance), Math.min(100, f.avance), false, null, [f.base, f.valorMO]);
-      doc.setDrawColor(215); doc.line(M + 13, y - 3.6, W - M, y - 3.6); linea('', 'Total ' + String(CATNAME[k] || k).replace(/^[A-K]\.\s*/, '').toLowerCase() + ' (toda la categoría)', tv, tv ? fs.reduce((a, f) => a + val(f) * Math.min(100, f.real, f.avance) / 100, 0) / tv * 100 : 0, tv ? te / tv * 100 : 0, true, [25, 25, 25], [fs.reduce((a, f) => a + f.base, 0), fs.reduce((a, f) => a + f.valorMO, 0)]); y += 1.5; }
+      for (const f of fs.filter(f => f.avance > 0)) linea(f.codigo, f.nombre, val(f), f.rr, Math.min(100, f.avance), false, null, [f.base, f.valorMO]);
+      doc.setDrawColor(215); doc.line(M + 13, y - 3.6, W - M, y - 3.6); linea('', 'Total ' + String(CATNAME[k] || k).replace(/^[A-K]\.\s*/, '').toLowerCase() + ' (toda la categoría)', tv, tv ? fs.reduce((a, f) => a + val(f) * f.rr / 100, 0) / tv * 100 : 0, tv ? te / tv * 100 : 0, true, [25, 25, 25], [fs.reduce((a, f) => a + f.base, 0), fs.reduce((a, f) => a + f.valorMO, 0)]); y += 1.5; }
     if (y > H - 30) { doc.addPage(); cabeza(false); enc(); }
     doc.setDrawColor(120); doc.line(M, y - 3.6, W - M, y - 3.6); linea('', 'Costo directo (todas las partidas)', directo, rDir, avDir, true, [25, 25, 25], [filas.reduce((a, f) => a + f.base, 0), filas.reduce((a, f) => a + f.valorMO, 0)]);
     if (gg) linea('', 'Gastos generales y honorarios (según contrato, en proporción al avance)', gg, rDir, avDir);
