@@ -1448,9 +1448,9 @@ function renderLibro(){
   const pend = libroAll.filter(e => e.requiereFirma && esCliDe(e.obra) && !(firmas[myId] && firmas[myId][e.id])).length;
   $('libBadge').textContent = pend; $('libBadge').classList.toggle('hide', !(rol === 'cliente' && pend));
   if (esSocio) {
-    const p = proyectos[obraId] || {}, cli = p.clienteIds || [], sol = solicitudes.filter(x => x.tipo !== 'maestro' && x.obra === obraId && !cli.includes(x.id));
+    const p = proyectos[obraId] || {}, cli = p.clienteIds || [], sol = solicitudes.filter(x => x.tipo !== 'maestro' && x.tipo !== 'contador' && (x.obra === obraId || (!x.obra && x.tipo === 'cliente')) && !cli.includes(x.id));
     $('libCli').innerHTML = (cli.length ? `<div class="aviso" style="background:var(--card);color:var(--ink)"><span>Cliente con acceso: ${cli.map(id => esc((perfiles[id] && perfiles[id].name) || 'cliente')).join(', ')}</span></div>` : `<div class="aviso"><span>Esta obra aún no tiene cliente con acceso. Comparte la app con tu cliente como Contribuidor y pídele que toque «Pide acceso aquí» al final de la pantalla.</span></div>`)
-      + sol.map(x => `<div class="aviso"><span>${esc((perfiles[x.id] && perfiles[x.id].name) || 'Una persona')} pide acceso como cliente de esta obra.</span><button data-aprobar="${esc(x.id)}">Aprobar</button></div>`).join('');
+      + sol.map(x => `<div class="aviso"><span>${esc((perfiles[x.id] && perfiles[x.id].name) || 'Una persona')} pide acceso como cliente${x.obra ? ' de esta obra' : ' (no dijo de qué obra: apruébalo solo si es cliente de esta)'}.</span><button data-aprobar="${esc(x.id)}">Aprobar</button></div>`).join('');
   }
   if (!libroLoaded) { $('libro').innerHTML = '<div class="empty">Cargando libro de obra…</div>'; return; }
   const v = libro();
