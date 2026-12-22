@@ -299,7 +299,7 @@ body.cliente #mas{display:none}
 @media (prefers-reduced-motion: reduce){.marca-mas .c{animation:none}}
 body.maestro #nav,body.maestro #mas,body.maestro #obraSub{display:none!important}
 body.maestro{font-size:17px}
-.mhola{font-size:26px;font-weight:700;margin:6px 0 2px;animation:sube .6s both}
+.hhoy{margin:16px 0 4px;font-size:15px}.hhoy b{font-weight:700}.mhola{font-size:26px;font-weight:700;margin:6px 0 2px;animation:sube .6s both}
 .mtiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}
 .mtile{border:0;border-radius:22px;background:var(--card);color:var(--ink);font:inherit;font-size:19px;font-weight:700;min-height:150px;padding:16px;display:grid;justify-items:center;align-content:center;gap:10px;text-align:center;box-shadow:0 10px 24px -18px rgba(0,0,0,.5);animation:sube .6s cubic-bezier(.2,.7,.2,1) both;animation-delay:calc(var(--i) * 70ms);cursor:pointer}
 .mtile svg{width:52px;height:52px;color:var(--acc)}
@@ -331,6 +331,7 @@ table.ahc{width:auto!important;border-collapse:separate;border-spacing:2px}table
 <svg class="hb" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path d="M80 700 L80 420 L330 230 L580 420 L580 700 Z"/><path d="M640 700 L640 330 L1120 330 L1120 700"/><path d="M0 700 L1200 700 M200 700 L200 560 L300 560 L300 700"/><path d="M700 400 L820 400 L820 520 L700 520 Z M900 400 L1020 400 L1020 520 L900 520 Z"/></svg>
 <div class="hw">
 <img class="hlogo" src="logo-blanco.png" alt="Estudio PA+ Arquitectura y Construcción">
+<p class="hs hhoy" id="hHoy"><b>Bienvenido</b></p>
 <h2 id="hTit">¿A qué <em>obra</em> vamos hoy?</h2>
 <p class="hs" id="hSub">Elige un proyecto para entrar.</p>
 <div class="hstats" id="hStats"></div>
@@ -466,6 +467,7 @@ table.ahc{width:auto!important;border-collapse:separate;border-spacing:2px}table
 </section>
 <section id="vMh" class="hide">
 <div class="mhola" id="mhHola"></div>
+<div class="pct" id="mhHoy"></div>
 <div class="pct" id="mhSub"></div>
 <div class="mtiles" id="mhTiles"></div>
 </section>
@@ -887,6 +889,23 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const clp = n => '$' + Math.round(Number(n)||0).toLocaleString('es-CL');
 const mm = n => '$' + ((Number(n)||0)/1e6).toLocaleString('es-CL',{minimumFractionDigits:1,maximumFractionDigits:1}) + ' M';
 const fdate = s => s && s.length >= 10 ? s.slice(8,10)+'-'+s.slice(5,7)+'-'+s.slice(0,4) : '';
+// Saludo: «Bienvenido», fecha de hoy y UF del día (mindicador.cl). Solo se muestra la UF si el dato es de HOY; nunca uno viejo.
+let ufHoy = null, ufPidiendo = '';
+function fechaLarga(){ const t = new Date().toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); return t.charAt(0).toUpperCase() + t.slice(1); }
+function textoHoy(){ return fechaLarga() + (ufHoy && ufHoy.f === today() ? ' · UF $' + ufHoy.v.toLocaleString('es-CL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : ''); }
+function pintaHoy(){
+  const h = $('hHoy'), m = $('mhHoy'); if (h) h.innerHTML = '<b>Bienvenido</b> · ' + esc(textoHoy()); if (m) m.textContent = textoHoy();
+  const hoy = today(); if (ufHoy && ufHoy.f === hoy) return;
+  try { const c = JSON.parse(localStorage.getItem('paUF') || 'null'); if (c && c.f === hoy && c.v > 0) { ufHoy = c; return pintaHoy(); } } catch (_) {}
+  if (ufPidiendo === hoy || !navigator.onLine) return; ufPidiendo = hoy;
+  const [y, mo, d] = hoy.split('-');
+  fetch('https://mindicador.cl/api/uf/' + d + '-' + mo + '-' + y, { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
+    const x = j && Array.isArray(j.serie) && j.serie[0]; if (!x) return;
+    const fx = new Date(x.fecha), fl = fx.getFullYear() + '-' + String(fx.getMonth()+1).padStart(2,'0') + '-' + String(fx.getDate()).padStart(2,'0');
+    const v = Number(x.valor); if (fl !== hoy || !(v > 1000)) return;
+    ufHoy = { f: hoy, v }; try { localStorage.setItem('paUF', JSON.stringify(ufHoy)); } catch (_) {} pintaHoy();
+  }).catch(() => {}).finally(() => { if (!(ufHoy && ufHoy.f === hoy)) setTimeout(() => { if (ufPidiendo === hoy) ufPidiendo = ''; }, 600000); });
+}
 const today = () => { const d = new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
 const num = s => Number(String(s).replace(/[^\d-]/g,'')) || 0;
 
@@ -1914,7 +1933,7 @@ function renderHome(){
   setHTML($('hAvisos'), (window.PA && PA.estadoAvisos && PA.estadoAvisos() === 'default' ? '<div class="aviso" style="margin:0 0 12px"><span>🔔 Activa los avisos en este teléfono para saber quién no ha marcado a las 9.</span><button data-avact="1">Activar avisos</button></div>' : '') + (sinF.length ? `<div class="aviso" style="margin:0 0 12px;background:#fbe3dc;border-color:#e08a7a"><span>⏰ <b>Son más de las 9 y ${sinF.length === 1 ? 'no ha marcado' : 'no han marcado'}:</b> ${sinF.map(m => esc(m.nombre)).join(', ')}.</span><button data-avsin="1">Ver asistencia</button></div>` : '') + avA.map(x => `<div class="aviso" style="margin:0 0 12px"><span><b>${esc(x.nom)}:</b> ${x.nunca ? 'todavía no subes un estado de avance' : 'hace ' + x.dias + ' días que no subes un estado de avance'}. Toca para subirlo.</span><button data-avinf="${esc(x.k)}">Subir avance</button></div>`).join(''));
   const sig = JSON.stringify([rol, datos, term, asignLoaded, solMia, ofL.length, ofTotA, today(), honMesOn, honDocs]); if (sig === homeSig) return; homeSig = sig;
   const hora = new Date().getHours();
-  $('hTit').innerHTML = '¿A qué <em>obra</em> vamos hoy?';
+  $('hTit').innerHTML = '¿A qué <em>obra</em> vamos hoy?'; pintaHoy();
   $('hStats').classList.toggle('hide', !ks.length);
   $('hSub').textContent = !ks.length && !dueno ? 'Bienvenido a la app de Estudio PA+.' : rol === 'cliente' ? 'Aquí está el avance de tu proyecto.' : ks.length + (ks.length === 1 ? ' proyecto' : ' proyectos') + ' en marcha. Elige uno para entrar.';
   const st = [[ks.length, ks.length === 1 ? 'obra en marcha' : 'obras en marcha', v => Math.round(v)]], mesHoy = today().slice(0,7), enMarcha = new Set(ks);
@@ -2608,7 +2627,7 @@ function renderMh(){
   if (rol === 'maestro' && !dueno) $('pieCli').classList.toggle('hide', misObras().length > 0);
   if (rol !== 'maestro' || vista !== 'mh') return;
   const nm = dueno ? 'Maestro' : String((asignaciones[myId] || {}).nombre || '').split(' ')[0], hora = new Date().getHours();
-  $('mhHola').textContent = nm || '';
+  $('mhHola').textContent = 'Bienvenido' + (nm ? ', ' + nm : ''); pintaHoy();
   $('mhSub').textContent = (nombres()[obraId] || '') + (dueno ? ' · ejemplo de la vista del maestro' : '');
   const r = hoyReg(), sig = !r || !r.entrada ? 'entrada' : !r.salida ? 'salida' : '';
   const nT = tareas().filter(t => t.durSem > 0 && (Number(t.avance)||0) < 100 && t.inicioSem <= semHoy() && t.inicioSem + t.durSem > semHoy() - 2).length;
