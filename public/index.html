@@ -25,7 +25,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Montserrat",s
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:3px solid var(--acc);outline-offset:2px}
-header{background:var(--head);color:var(--headInk);padding:20px max(16px,4vw) 18px}
+header{background:var(--head);color:var(--headInk);padding:calc(20px + env(safe-area-inset-top,0px)) max(16px,4vw) 18px}
 .wrap{max-width:880px;margin:0 auto}
 .top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
 h1{margin:0;font-size:32px;line-height:1.05;font-weight:700}
@@ -161,7 +161,7 @@ a.btn{text-decoration:none}
 #home .hb{position:fixed;inset:0;pointer-events:none;opacity:.22}
 #home .hb path{fill:none;stroke:#b59b82;stroke-width:1.2;stroke-dasharray:1400;stroke-dashoffset:1400;animation:traza 4.5s cubic-bezier(.4,.1,.2,1) forwards}
 #home .hb path:nth-child(2){animation-delay:.5s}#home .hb path:nth-child(3){animation-delay:1s}#home .hb path:nth-child(4){animation-delay:1.4s}
-#home .hw{position:relative;max-width:980px;margin:0 auto;padding:28px max(18px,4vw) 48px}
+#home .hw{position:relative;max-width:980px;margin:0 auto;padding:calc(28px + env(safe-area-inset-top,0px)) max(18px,4vw) 48px}#home .hhoyl{margin-top:14px}#home .hhoyl:empty{display:none}#home .hhoyl .aviso{cursor:default}
 #home #hStats .stneg b,#home #hStats .stneg span{color:#f87171}
 #home .hlogo{height:52px;width:auto;display:block;animation:aparece 1s ease both}
 #home h2{font-size:clamp(30px,6vw,52px);line-height:1.05;margin:34px 0 8px;font-weight:700;letter-spacing:-.01em;animation:sube .9s .15s cubic-bezier(.2,.7,.2,1) both}
@@ -332,12 +332,12 @@ table.ahc{width:auto!important;border-collapse:separate;border-spacing:2px}table
 <div class="hw">
 <img class="hlogo" src="logo-blanco.png" alt="Estudio PA+ Arquitectura y Construcción">
 <p class="hs hhoy" id="hHoy"><b>Bienvenido</b></p>
+<div id="hAvisos" class="hhoyl"></div>
 <h2 id="hTit">¿A qué <em>obra</em> vamos hoy?</h2>
 <p class="hs" id="hSub">Elige un proyecto para entrar.</p>
 <div class="hstats" id="hStats"></div>
 <nav id="hNav" class="hnav" aria-label="Secciones"></nav>
 <div id="hAcc" class="hacc hide"><button class="btn" id="hFac"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="4"/></svg>Subir factura</button></div>
-<div id="hAvisos"></div>
 <div class="hgrid" id="hGrid"></div>
 <div id="hAsis"></div>
 <div class="hfoot">Estudio PA+ · Arquitectura y construcción</div>
@@ -1956,6 +1956,8 @@ const AGSEM = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 const agDia = f => { const h = today(), d = new Date(f + 'T12:00'); const m = new Date(h + 'T12:00'); m.setDate(m.getDate() + 1); const man = m.toISOString().slice(0, 10); return f === h ? 'Hoy' : f === man ? 'Mañana' : AGSEM[d.getDay()] + ' ' + fdate(f).slice(0, 5); };
 const agProx = () => agenda.filter(a => a.fecha >= today()).sort((a, b) => (a.fecha + (a.hora || '00:00')).localeCompare(b.fecha + (b.hora || '00:00')));
 function agProxTxt(){ const a = agProx()[0]; return a ? agDia(a.fecha) + (a.hora ? ' ' + a.hora : '') + ' · ' + a.titulo : 'Reuniones y llegadas'; }
+function pedHoyHtml(){ const n = nombres(), ab = pedidosAll.filter(p => p.estado === 'pedido').sort((a, b) => (b.urgente ? 1 : 0) - (a.urgente ? 1 : 0) || String(b.creadoEn).localeCompare(String(a.creadoEn))); if (!ab.length) return '';
+  return `<div class="aviso" style="margin:0 0 12px;display:block;${ab.some(p => p.urgente) ? 'background:#fbe3dc;border-color:#e08a7a' : ''}"><b>📦 ${ab.length === 1 ? '1 pedido de material sin atender' : ab.length + ' pedidos de material sin atender'}</b>${ab.slice(0, 5).map(p => `<br><a href="#" data-hped="${esc(p.obra || '')}" style="color:inherit">${p.urgente ? '<b>URGENTE</b> · ' : ''}${esc(p.material)}${p.cantidad ? ' (' + esc(p.cantidad) + ')' : ''} · ${esc(n[p.obra] || p.obra || '')}</a>`).join('')}${ab.length > 5 ? '<br>…y ' + (ab.length - 5) + ' más' : ''}</div>`; }
 function agHtml(soloTodos){ const h = today(), m = new Date(h + 'T12:00'); m.setDate(m.getDate() + 1); const man = m.toISOString().slice(0, 10);
   return agProx().filter(a => (a.fecha === h || a.fecha === man) && (!soloTodos || a.para === 'todos')).map(a => `<div class="aviso" style="grid-column:1/-1;margin:0 0 12px;display:block"><b>📅 ${esc(agDia(a.fecha))}${a.hora ? ' ' + esc(a.hora) : ''}</b> · ${esc(a.titulo)}${a.obra ? ' · ' + esc(nombres()[a.obra] || a.obra) : ''}</div>`).join(''); }
 function pintaAgLista(){ const n = nombres(); setHTML($('agLista'), agProx().slice(0, 30).map(a => `<div class="abono" style="display:block"><b>${esc(agDia(a.fecha))}${a.hora ? ' · ' + esc(a.hora) : ''}</b> ${esc(a.titulo)}<br><span class="pct">${a.para === 'todos' ? 'Jefes y maestros' : 'Solo Jefes'}${a.obra ? ' · ' + esc(n[a.obra] || a.obra) : ''}</span> <button type="button" class="btn alt" data-agdel="${esc(a.id)}" style="padding:2px 10px;font-size:12px;margin-left:6px">Borrar</button></div>`).join('') || '<div class="pct">No hay nada agendado.</div>'); }
@@ -2043,7 +2045,7 @@ function renderHome(){
     setHTML($('hNav'), [['obras', 'Obras', ks.length + (ks.length === 1 ? ' en marcha' : ' en marcha')], ['maestros', 'Maestros', actM.length ? fueH + ' de ' + actM.length + ' fueron hoy' : 'Agregar maestros'], ['factura', 'Subir factura', 'Foto o archivo'], ['oficina', 'Gastos de oficina', 'Sueldos, contador, oficina'], ['agenda', 'Agenda', agProxTxt()], ['comunicados', 'Comunicados', 'Aviso a los maestros'], ['caja', 'Finanzas', 'Caja del estudio: nuestra, obras, invertida'], ['contador', 'Contador', 'Reporte del mes y documentos'], ['terminadas', 'Obras terminadas', termK.length + ' en el historial'], ['importar', 'Traer datos', 'Desde la app anterior']].filter(x => (x[0] !== 'terminadas' || termK.length) && (x[0] !== 'importar' || (window.PA && PA.rol === 'jefe'))).map(([k, t, sub], i) => `<button type="button" class="hnv" style="--i:${i}" data-hn="${k}"><b>${esc(t)}</b><span>${esc(sub)}</span></button>`).join('')); }
   else if ($('hNav').innerHTML) $('hNav').innerHTML = '';
   const avA = esSocio ? avisosAvance() : [], sinF = esSocio ? sinFirmar9() : [];
-  setHTML($('hAvisos'), (esSocio ? agHtml(false) : '') + (avisosPendientes() || avisoRes ? '<div class="aviso" style="margin:0 0 12px"><span>🔔 ' + (avisoRes ? esc(avisoRes) : 'Activa los avisos en este teléfono para saber de pedidos de material y quién no ha marcado a las 9.') + '</span>' + (avisosPendientes() ? '<button data-avact="1">Activar avisos</button>' : '') + '</div>' : '') + (sinF.length ? `<div class="aviso" style="margin:0 0 12px;background:#fbe3dc;border-color:#e08a7a"><span>⏰ <b>Son más de las 9 y ${sinF.length === 1 ? 'no ha marcado' : 'no han marcado'}:</b> ${sinF.map(m => esc(m.nombre)).join(', ')}.</span><button data-avsin="1">Ver asistencia</button></div>` : '') + avA.map(x => `<div class="aviso" style="margin:0 0 12px"><span><b>${esc(x.nom)}:</b> ${x.nunca ? 'todavía no subes un estado de avance' : 'hace ' + x.dias + ' días que no subes un estado de avance'}. Toca para subirlo.</span><button data-avinf="${esc(x.k)}">Subir avance</button></div>`).join(''));
+  setHTML($('hAvisos'), (esSocio ? agHtml(false) + pedHoyHtml() : '') + (avisosPendientes() || avisoRes ? '<div class="aviso" style="margin:0 0 12px"><span>🔔 ' + (avisoRes ? esc(avisoRes) : 'Activa los avisos en este teléfono para saber de pedidos de material y quién no ha marcado a las 9.') + '</span>' + (avisosPendientes() ? '<button data-avact="1">Activar avisos</button>' : '') + '</div>' : '') + (sinF.length ? `<div class="aviso" style="margin:0 0 12px;background:#fbe3dc;border-color:#e08a7a"><span>⏰ <b>Son más de las 9 y ${sinF.length === 1 ? 'no ha marcado' : 'no han marcado'}:</b> ${sinF.map(m => esc(m.nombre)).join(', ')}.</span><button data-avsin="1">Ver asistencia</button></div>` : '') + avA.map(x => `<div class="aviso" style="margin:0 0 12px"><span><b>${esc(x.nom)}:</b> ${x.nunca ? 'todavía no subes un estado de avance' : 'hace ' + x.dias + ' días que no subes un estado de avance'}. Toca para subirlo.</span><button data-avinf="${esc(x.k)}">Subir avance</button></div>`).join(''));
   const sig = JSON.stringify([rol, datos, term, asignLoaded, solMia, ofL.length, ofTotA, today(), honMesOn, honDocs]); if (sig === homeSig) return; homeSig = sig;
   const hora = new Date().getHours();
   $('hTit').innerHTML = '¿A qué <em>obra</em> vamos hoy?'; pintaHoy();
@@ -2098,7 +2100,7 @@ $('hNav').onclick = e => { const b = e.target.closest('[data-hn]'); if (!b) retu
   if (k === 'maestros') { $('hAsis').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
   if (k === 'terminadas') { const t = document.querySelector('#home .hterm'); if (t) { t.open = true; t.scrollIntoView({ behavior: 'smooth', block: 'start' }); } return; }
   if (k === 'contador') { homeOn = false; renderHome(); tab('mae'); setTimeout(() => { renderMae(); const h = $('repMesH'); if (h) h.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 400); } };
-$('hAvisos').onclick = e => { if (e.target.closest('[data-avact]')) { activarAvisos(); return; } if (e.target.closest('[data-avsin]')) { const h = $('hAsis'); if (h) h.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; } const b = e.target.closest('[data-avinf]'); if (!b) return; obraId = b.dataset.avinf; try { localStorage.setItem('obraSel', obraId); } catch(_) {} homeOn = false; setObras(); filtro = ''; $('fCat').value = ''; split(); scrollTo(0, 0); setTimeout(() => { try { tab('ava'); } catch(_) {} $('bInforme').onclick(); }, 300); };
+$('hAvisos').onclick = e => { const hp = e.target.closest('[data-hped]'); if (hp) { e.preventDefault(); const o = hp.dataset.hped; if (o) { const g = document.querySelector('#hGrid [data-home="' + CSS.escape(o) + '"]'); if (g) { g.click(); setTimeout(() => tab('ped'), 300); return; } } return; } if (e.target.closest('[data-avact]')) { activarAvisos(); return; } if (e.target.closest('[data-avsin]')) { const h = $('hAsis'); if (h) h.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; } const b = e.target.closest('[data-avinf]'); if (!b) return; obraId = b.dataset.avinf; try { localStorage.setItem('obraSel', obraId); } catch(_) {} homeOn = false; setObras(); filtro = ''; $('fCat').value = ''; split(); scrollTo(0, 0); setTimeout(() => { try { tab('ava'); } catch(_) {} $('bInforme').onclick(); }, 300); };
 $('hGrid').onclick = e => { if (e.target.closest('[data-ofi]')) { abrirOf(); return; } if (e.target.closest('[data-caja]')) { abrirCaja(); return; } const b = e.target.closest('[data-home]'); if (!b) return; obraId = b.dataset.home; try { localStorage.setItem('obraSel', obraId); } catch(_) {} homeOn = false; setObras(); filtro = ''; $('fCat').value = ''; split(); scrollTo(0, 0); };
 $('hGrid').onpointermove = e => { const c = e.target.closest('.hcard'); if (!c) return; const r = c.getBoundingClientRect(); c.style.setProperty('--mx', (e.clientX - r.left) + 'px'); c.style.setProperty('--my', (e.clientY - r.top) + 'px'); };
 $('bHome').onclick = () => { if (rol === 'contador') { scrollTo(0, 0); return; } if (rol === 'maestro' && (dueno || misObras().length)) { tab('mh'); scrollTo(0, 0); return; } homeOn = true; homeSig = ''; renderHome(); $('home').scrollTop = 0; };
