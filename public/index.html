@@ -3045,26 +3045,28 @@ $('bEpArq').onclick = async () => {
       t(pc(ant), 160, z, bold, 'right', cc); t(pc(act), 179, z, bold, 'right', cc); t(pc(acu), 199, z, bold, 'right', cc);
       t(clp(Math.round(mP)), 225, z, bold, 'right', cc); t(clp(Math.round(mA)), 252, z, bold, 'right', cc); t(clp(Math.round(v - mA)), W - M - 1, z, bold, 'right', cc); y += 5; };
     cabeza(true); t('1. Avance valorizado según presupuesto', M, 10.5, true); y += 6; enc();
-    const cats = [...new Set(filas.map(f => f.cat))].sort();
+    // Solo partidas con avance (pedido 22-12); el subtotal de la categoría y el costo directo siguen siendo los del presupuesto completo.
+    const cats = [...new Set(filas.filter(f => f.avance > 0).map(f => f.cat))].sort();
     for (const k of cats) { const fs = filas.filter(f => f.cat === k), tv = fs.reduce((a, f) => a + val(f), 0), te = fs.reduce((a, f) => a + val(f) * Math.min(100, f.avance) / 100, 0);
       if (y > H - 26) { doc.addPage(); cabeza(false); enc(); }
       t(String(CATNAME[k] || k).toUpperCase(), M + 1, 8, true, null, [138, 108, 79]); y += 5;
-      for (const f of fs) linea(f.codigo, f.nombre, val(f), 0, Math.min(100, f.avance));
-      doc.setDrawColor(215); doc.line(M + 13, y - 3.6, W - M, y - 3.6); linea('', 'Subtotal ' + String(CATNAME[k] || k).replace(/^[A-K]\.\s*/, ''), tv, 0, tv ? te / tv * 100 : 0, true, [25, 25, 25]); y += 1.5; }
+      for (const f of fs.filter(f => f.avance > 0)) linea(f.codigo, f.nombre, val(f), 0, Math.min(100, f.avance));
+      doc.setDrawColor(215); doc.line(M + 13, y - 3.6, W - M, y - 3.6); linea('', 'Total categoría ' + String(CATNAME[k] || k).replace(/^[A-K]\.\s*/, '') + ' (todas sus partidas)', tv, 0, tv ? te / tv * 100 : 0, true, [25, 25, 25]); y += 1.5; }
     if (y > H - 30) { doc.addPage(); cabeza(false); enc(); }
-    doc.setDrawColor(120); doc.line(M, y - 3.6, W - M, y - 3.6); linea('', 'Costo directo', directo, 0, avDir, true, [25, 25, 25]);
+    doc.setDrawColor(120); doc.line(M, y - 3.6, W - M, y - 3.6); linea('', 'Costo directo (todas las partidas del presupuesto)', directo, 0, avDir, true, [25, 25, 25]);
     if (gg) linea('', 'Gastos generales y honorarios (según contrato, en proporción al avance)', gg, 0, avDir);
     doc.setFillColor(242, 239, 233); doc.rect(M, y - 4, W - 2 * M, 6.5, 'F'); linea('', 'TOTAL CONTRATO', contrato, 0, avTot, true, [25, 25, 25]); y += 6;
+    t('Se muestran solo las partidas con avance; las demás están en 0 % y se incluyen en los totales.', M + 1, 7.5, false, null, [120, 120, 120]); y += 6;
     // 2. Resumen de pagos
-    if (y > H - 62) { doc.addPage(); cabeza(false); }
+    if (y > H - 62) { doc.addPage(); cabeza(false); y += 6; }
     t('2. Resumen del estado de pago', M, 10.5, true); y += 7;
     const fil = (a, b, bold, col) => { t(a, M + 2, 9, bold, null, col); t(b, 150, 9, bold, 'right', col); y += 5.6; };
     fil('Monto del contrato (IVA incluido)', clp(contrato));
     fil('Avance valorizado acumulado al ' + fdate(c.cfg.corte) + ' (' + pc(avTot) + ')', clp(Math.round(ejTot)));
-    fil('Pagado en estados de pago anteriores', clp(c.cobrado));
+    fil('Pagado anteriormente (anticipo)', clp(c.cobrado));
     doc.setDrawColor(200); doc.line(M + 2, y - 3.8, 150, y - 3.8);
     fil('Cobro de este estado de pago:', '', true);
-    fil('   Anticipo ' + String(c.cfg.ant || 0).replace('.', ',') + ' % del contrato' + (c.cfg.antTxt ? ' (' + c.cfg.antTxt + ')' : ''), clp(c.anticipo));
+    fil('   Estado de avance: ' + String(c.cfg.ant || 0).replace('.', ',') + ' % del contrato', clp(c.anticipo));
     if (c.cfg.ext) fil('   Obras extraordinarias' + (c.cfg.extTxt ? ' (' + c.cfg.extTxt + ')' : ''), clp(c.cfg.ext));
     doc.setDrawColor(138, 108, 79); doc.setLineWidth(0.5); doc.line(M + 2, y - 3.8, 150, y - 3.8); doc.setLineWidth(0.2);
     fil('TOTAL A PAGAR EN ESTE ESTADO DE PAGO', clp(c.total), true);
