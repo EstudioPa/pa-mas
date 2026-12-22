@@ -1920,7 +1920,15 @@ function renderHome(){
   const st = [[ks.length, ks.length === 1 ? 'obra en marcha' : 'obras en marcha', v => Math.round(v)]], mesHoy = today().slice(0,7), enMarcha = new Set(ks);
   const honM = esSocio ? ks.reduce((a,k) => a + honMes(k, mesHoy), 0) : 0;
   const nosDeben = esSocio ? datos.reduce((a,d) => a + Math.max(0, d.gas - d.ab), 0) : 0;
-  if (esSocio) { st.push([gastosAll.filter(g => enMarcha.has(g.obra||OBRA) && String(g.fecha).startsWith(mesHoy)).reduce((a,g) => a + (Number(g.monto)||0), 0) + (honMesOn ? honM : 0), honMesOn ? 'gastado este mes en obras, con honorarios' : 'gastado este mes en obras', v => mm(v)]); st.push([ingresosAll.filter(x => enMarcha.has(x.obra) && String(x.fecha).startsWith(mesHoy)).reduce((a,x) => a + (Number(x.monto)||0), 0), 'abonado este mes por clientes', v => mm(v)]); st.push([st[2][0] - st[1][0], 'debería quedarnos este mes (abonado − gastado)', v => (v < 0 ? '−' : '') + mm(Math.abs(v))]); st.push([nosDeben, 'nos deben (obras con más gastado que abonado)', v => mm(v)]); st.push([st[3][0] + nosDeben, 'total con lo que nos deben', v => (v < 0 ? '−' : '') + mm(Math.abs(v))]); }
+  if (esSocio) {
+    // Totales de las obras en marcha (lo mismo que suman las tarjetas de abajo). «Nos deben» ya está restado en lo que queda: no se suma ni se resta otra vez.
+    const gasT = datos.reduce((a,d) => a + d.gas, 0), abT = datos.reduce((a,d) => a + d.ab, 0);
+    st.push([gasT, 'gastado en obras en marcha (con honorarios)', v => mm(v)]);
+    st.push([abT, 'abonado por los clientes', v => mm(v)]);
+    st.push([abT - gasT, 'nos queda de las obras (abonado − gastado)', v => (v < 0 ? '−' : '') + mm(Math.abs(v))]);
+    st.push([-nosDeben, 'nos deben (ya restado arriba)', v => (v < 0 ? '−' : '') + mm(Math.abs(v))]);
+    const gM = gastosAll.filter(g => enMarcha.has(g.obra||OBRA) && String(g.fecha).startsWith(mesHoy)).reduce((a,g) => a + (Number(g.monto)||0), 0) + (honMesOn ? honM : 0), aM = ingresosAll.filter(x => enMarcha.has(x.obra) && String(x.fecha).startsWith(mesHoy)).reduce((a,x) => a + (Number(x.monto)||0), 0);
+    st.push([gM, honMesOn ? 'gastado este mes, con honorarios' : 'gastado este mes', v => mm(v)]); st.push([aM, 'abonado este mes', v => mm(v)]); }
   else if (rol !== 'cliente') st.push([datos.reduce((a,d) => a + d.ped, 0), 'pedidos de material abiertos', v => Math.round(v)]);
   $('hStats').innerHTML = st.map((x,i) => `<div${x[0] < 0 ? ' class="stneg"' : ''}><b data-st="${i}">0</b><span>${esc(x[1])}</span></div>`).join('') + (esSocio ? `<button type="button" id="hHonT" class="btn ${honMesOn ? '' : 'alt'} sm" style="align-self:center" aria-pressed="${honMesOn}">${honMesOn ? '✓ Incluye honorarios del mes' : '+ Sumar honorarios del mes'} (${esc(mm(honM))})</button><button type="button" id="hHonA" class="btn alt sm" style="align-self:center">${honDocs[mesHoy] ? 'Editar honorarios del mes' : 'Anotar honorarios del mes'}</button>` : '');
   const hha = $('hHonA'); if (hha) hha.onclick = () => abrirHon(mesHoy);
