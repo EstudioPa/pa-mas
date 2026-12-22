@@ -2,7 +2,6 @@
 //  - avisoNueve: lunes a viernes 9:00 (Santiago), avisa al maestro que no ha marcado y al Jefe con la lista.
 //  - limpiarFotos: cada noche borra las FOTOS de más de 2 años (nunca los PDF ni los planos; los datos se quedan).
 const { onSchedule } = require('firebase-functions/v2/scheduler');
-const { onDocumentCreated } = require('firebase-functions/v2/firestore');
 const { initializeApp } = require('firebase-admin/app');
 const { getFirestore } = require('firebase-admin/firestore');
 const { getStorage } = require('firebase-admin/storage');
@@ -22,14 +21,20 @@ async function enviar(tokens, title, body){
   if (malos.length) { const s = await db.collection('avisos').where('token', 'in', malos.slice(0, 30)).get(); await Promise.all(s.docs.map(d => d.ref.delete())); }
 }
 
-// Pedido de material nuevo: aviso al momento a todos los celulares de los Jefes.
-exports.avisoPedido = onDocumentCreated({ document: 'pedidos/{id}', region: 'southamerica-west1' }, async ev => {
-  const p = ev.data && ev.data.data(); if (!p) return;
-  const [av, proy] = await Promise.all([db.collection('avisos').where('rol', '==', 'jefe').get(), p.obra ? db.doc('proyectos/' + p.obra).get() : null]);
-  const obra = (proy && proy.exists && proy.data().nombre) || p.obra || '';
-  const quien = p.creadoPorNombre || p.nombre || '';
-  const cuerpo = (p.urgente ? 'URGENTE · ' : '') + (p.material || 'Material') + (p.cantidad ? ' (' + p.cantidad + ')' : '') + (obra ? ' · ' + obra : '') + (quien ? ' · ' + quien : '');
-  await enviar(av.docs.map(d => d.data().token), 'PA+ · Pedido de material', cuerpo);
+// Pedido de material nuevo: cada minuto revisa los pedidos recientes sin avisar y avisa a todos los celulares de los Jefes.
+// (Va por horario y no como disparador de Firestore porque ese necesita permisos de Eventarc que la cuenta de publicación no tiene.)
+exports.avisoPedido = onSchedule({ schedule: 'every 1 minutes', timeZone: TZ, region: 'us-central1' }, async () => {
+  const desde = new Date(Date.now() - 30 * 60000).toISOString();
+  const s = await db.collection('pedidos').where('creadoEn', '>=', desde).get();
+  const nuevos = s.docs.filter(d => !d.data().avisadoJefes); if (!nuevos.length) return;
+  const av = await db.collection('avisos').where('rol', '==', 'jefe').get(), tokens = av.docs.map(d => d.data().token);
+  for (const d of nuevos) {
+    const p = d.data(), proy = p.obra ? await db.doc('proyectos/' + p.obra).get() : null;
+    const obra = (proy && proy.exists && proy.data().nombre) || p.obra || '';
+    const cuerpo = (p.urgente ? 'URGENTE · ' : '') + (p.material || 'Material') + (p.cantidad ? ' (' + p.cantidad + ')' : '') + (obra ? ' · ' + obra : '') + (p.creadoPorNombre ? ' · ' + p.creadoPorNombre : '');
+    await d.ref.set({ avisadoJefes: new Date().toISOString() }, { merge: true });
+    await enviar(tokens, 'PA+ · Pedido de material', cuerpo);
+  }
 });
 
 exports.avisoNueve = onSchedule({ schedule: '0 9 * * 1-5', timeZone: TZ, region: 'us-central1' }, async () => {
