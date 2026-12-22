@@ -162,6 +162,15 @@
   };
   // Con el permiso ya dado, vuelve a guardar la dirección de avisos al abrir (cambia al reinstalar la app).
   PA.avisosRegistrados = () => !!localStorage.getItem('paAvisoOk');
+  // Con PA+ abierta en pantalla el aviso no lo muestra el teléfono: llega aquí. Se muestra igual (notificación + franja arriba).
+  try { if (firebase.messaging && firebase.messaging.isSupported()) firebase.messaging().onMessage(p => {
+    const n = p.notification || p.data || {}, tit = n.title || 'PA+', txt = n.body || '';
+    (swListo || Promise.resolve(null)).then(reg => { if (reg && 'Notification' in window && Notification.permission === 'granted') reg.showNotification(tit, { body: txt, icon: '/icons/icon-192-v4.png', badge: '/icons/icon-192-v4.png', data: { url: '/' } }); }).catch(() => {});
+    const d = document.createElement('div'); d.setAttribute('role', 'alert');
+    d.style.cssText = 'position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 10px);z-index:9999;background:#1d1b19;color:#fff;border-radius:14px;padding:12px 16px;box-shadow:0 8px 30px rgba(0,0,0,.35);font:15px/1.35 Montserrat,system-ui,sans-serif;cursor:pointer';
+    const b = document.createElement('b'); b.textContent = tit; const sp = document.createElement('div'); sp.textContent = txt; d.append(b, sp);
+    d.onclick = () => d.remove(); document.body.appendChild(d); setTimeout(() => d.remove(), 12000);
+  }); } catch (_) {}
   autorizado.then(() => { try { if ('Notification' in window && Notification.permission === 'granted') PA.activarAvisos().catch(() => {}); } catch (_) {} });
   PA.estadoAvisos = () => ('Notification' in window) ? Notification.permission : 'no-soportado';
 
