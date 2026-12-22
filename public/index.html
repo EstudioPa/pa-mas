@@ -130,9 +130,9 @@ textarea{min-height:80px;width:100%}
 .doc{background:var(--card);border-radius:12px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.doc .n{font-weight:600;overflow-wrap:anywhere}.doc .s{font-size:13px;color:var(--mute)}.doc .acts{gap:6px}
 a.btn{text-decoration:none}
 #dlgV{width:100%;max-width:100%;height:100%;max-height:100%;margin:0;border-radius:0;background:#2b2b28}
-#dlgV .vh{display:flex;gap:6px;align-items:center;padding:8px 10px;background:var(--head);color:var(--headInk);position:sticky;top:0;z-index:2}
+#dlgV .vh{display:flex;gap:6px;align-items:center;padding:calc(8px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) 8px calc(10px + env(safe-area-inset-left));background:var(--head);color:var(--headInk);position:sticky;top:0;z-index:2}
 #dlgV .vh b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px}
-#vBody{overflow:auto;height:calc(100% - 60px);-webkit-overflow-scrolling:touch;padding:8px}
+#vBody{overflow:auto;height:calc(100% - 60px - env(safe-area-inset-top));-webkit-overflow-scrolling:touch;padding:8px}
 #vBody canvas,#vBody img{display:block;margin:0 auto 8px;background:#fff;max-width:none}
 #vSt{color:#ddd;text-align:center;padding:30px 10px}
 .ent{background:var(--card);border-radius:12px;padding:14px;display:grid;gap:8px}
@@ -1448,10 +1448,15 @@ async function verDoc(d){
   if (esImg) { const im = new Image(); im.alt = d.titulo || ''; im.src = url; im.style.width = '100%'; $('vBody').innerHTML = ''; $('vBody').appendChild(im); vDoc = { img: im }; return; }
   try {
     const lib = await pdfjs();
-    const buf = await (await fetch(navigator.serviceWorker && navigator.serviceWorker.controller || !(window.PA && PA.blobUrl) ? url : await PA.blobUrl(d.fileId))).arrayBuffer();
+    // primero por el service worker; si falla, directo desde Storage (pedido 22-12: el EP no abría en el iPhone)
+    let res = null; try { res = await fetch(url); if (!res.ok) res = null; } catch (_) { res = null; }
+    if (!res && window.PA && PA.blobUrl) { const du = await PA.blobUrl(d.fileId); if (du && !du.startsWith('/_blob/')) { vDoc = { url: du }; res = await fetch(du); if (!res.ok) throw new Error('http ' + res.status); } }
+    if (!res) throw new Error('sin archivo');
+    const buf = await res.arrayBuffer();
     vDoc = { pdf: await lib.getDocument({ data: buf }).promise };
     await dibujar();
-  } catch (err) { console.warn('visor', err); $('vBody').innerHTML = '<div id="vSt">No se pudo abrir el plano aquí. Usa «Descargar».</div>'; }
+  } catch (err) { console.warn('visor', err); let du = ''; try { du = window.PA && PA.blobUrl ? await PA.blobUrl(d.fileId) : ''; } catch (_) {}
+    $('vBody').innerHTML = '<div id="vSt">No se pudo mostrar aquí.' + (du && !du.startsWith('/_blob/') ? '<br><br><a class="btn" target="_blank" rel="noopener" href="' + esc(du) + '">Abrir el PDF en el teléfono</a>' : ' Usa «Descargar».') + '</div>'; }
 }
 async function dibujar(){
   if (!vDoc) return;
