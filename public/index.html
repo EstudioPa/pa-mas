@@ -3035,10 +3035,20 @@ $('bEpPdf').onclick = async () => {
     doc.setTextColor(20); y += 4;
     y += 4; pg(20);
     t('Avance por partida' + (Object.keys(c.cfg.proy).length ? ' (proyectado al corte)' : ''), M, 11, true); y += 6;
-    const vis = c.filas.filter(f => f.avance > 0);
-    for (const f of vis) { pg(); doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(40); doc.text(doc.splitTextToSize(f.codigo + ' ' + f.nombre, 78)[0], M, y);
-      doc.setFillColor(231, 229, 222); doc.rect(100, y - 3, 70, 3.6, 'F'); doc.setFillColor(138, 108, 79); doc.rect(100, y - 3, 70 * f.avance / 100, 3.6, 'F');
-      doc.text(f.avance + ' %', W - M, y, { align: 'right' }); y += 6; }
+    // Por categoría: todas las partidas de cada categoría con avance (valor según presupuesto y %), y al final el total de la categoría.
+    const vis = c.filas.filter(f => f.avance > 0), cats = [...new Set(vis.map(f => f.cat))].sort();
+    t('Partida', M, 7.5, true); t('Valor presupuesto', 96, 7.5, true, 'right'); t('Avance', W - M, 7.5, true, 'right'); y += 2; doc.setDrawColor(180); doc.line(M, y, W - M, y); y += 5;
+    for (const k of cats) {
+      const fs = c.filas.filter(f => f.cat === k), val = f => f.base + f.valorMO, tot = fs.reduce((a, f) => a + val(f), 0), avC = tot ? fs.reduce((a, f) => a + val(f) * f.avance, 0) / tot : 0;
+      pg(14); doc.setTextColor(20); t(String(CATNAME[k] || k), M, 9, true); y += 5.5;
+      for (const f of fs) { pg(); doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(f.avance ? 40 : 130); doc.text(doc.splitTextToSize(f.codigo + ' ' + f.nombre, 66)[0], M + 2, y);
+        doc.text(val(f) ? clp(val(f)) : '—', 96, y, { align: 'right' });
+        doc.setFillColor(231, 229, 222); doc.rect(102, y - 3, 66, 3.6, 'F'); if (f.avance) { doc.setFillColor(138, 108, 79); doc.rect(102, y - 3, 66 * Math.min(100, f.avance) / 100, 3.6, 'F'); }
+        doc.text(f.avance + ' %', W - M, y, { align: 'right' }); y += 5.6; }
+      pg(); doc.setDrawColor(210); doc.line(M + 2, y - 3.6, W - M, y - 3.6); doc.setTextColor(20);
+      t('Total ' + String(CATNAME[k] || k).replace(/^[A-K]\.\s*/, ''), M + 2, 8, true); t(clp(tot), 96, 8, true, 'right');
+      doc.setFillColor(231, 229, 222); doc.rect(102, y - 3, 66, 3.6, 'F'); doc.setFillColor(110, 84, 60); doc.rect(102, y - 3, 66 * Math.min(100, avC) / 100, 3.6, 'F');
+      t(avC.toFixed(1).replace('.', ',') + ' %', W - M, 8, true, 'right'); y += 8; }
     if (!vis.length) { doc.setFontSize(8); doc.text('Sin avance reportado todavía.', M, y); y += 6; }
     doc.setTextColor(110); doc.setFontSize(8); doc.text('Avance total ponderado: ' + c.pct.toFixed(1).replace('.', ',') + ' %', M, y); y += 8; doc.setTextColor(20);
     pg(40); doc.setDrawColor(180); doc.line(M, y, W - M, y); y += 7;
