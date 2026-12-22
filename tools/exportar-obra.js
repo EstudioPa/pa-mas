@@ -6,7 +6,7 @@ initializeApp({ projectId: 'pa-mas' });
   const db = getFirestore(), obra = process.env.ASIS || 'casa-montero', out = {};
   for (const c of ['obras', 'proyectos', 'partidas', 'estadosPago']) { const d = await db.doc(c + '/' + obra).get(); out[c] = { [obra]: d.data() || null }; }
   for (const c of ['gastos', 'ingresos', 'tareas']) { const s = await db.collection(c).where('obra', '==', obra).get(); out[c] = {}; s.docs.forEach(d => { out[c][d.id] = d.data(); }); }
-  const b = Buffer.from(JSON.stringify(out)).toString('base64');
+  const b = Buffer.from(JSON.stringify(out)).toString('hex');
   for (let i = 0; i < b.length; i += 4000) console.log('EXO ' + b.slice(i, i + 4000));
   console.log('EXO-FIN');
 })().catch(e => { console.error(e); process.exit(1); });
