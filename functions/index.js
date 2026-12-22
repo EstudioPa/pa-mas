@@ -2,6 +2,7 @@
 //  - avisoNueve: lunes a viernes 9:00 (Santiago), avisa al maestro que no ha marcado y al Jefe con la lista.
 //  - limpiarFotos: cada noche borra las FOTOS de más de 2 años (nunca los PDF ni los planos; los datos se quedan).
 const { onSchedule } = require('firebase-functions/v2/scheduler');
+const { onDocumentCreated } = require('firebase-functions/v2/firestore');
 const { initializeApp } = require('firebase-admin/app');
 const { getFirestore } = require('firebase-admin/firestore');
 const { getStorage } = require('firebase-admin/storage');
@@ -20,6 +21,16 @@ async function enviar(tokens, title, body){
   const malos = []; r.responses.forEach((x, i) => { if (!x.success && /registration-token-not-registered|invalid-argument/.test((x.error && x.error.code) || '')) malos.push(t[i]); });
   if (malos.length) { const s = await db.collection('avisos').where('token', 'in', malos.slice(0, 30)).get(); await Promise.all(s.docs.map(d => d.ref.delete())); }
 }
+
+// Pedido de material nuevo: aviso al momento a todos los celulares de los Jefes.
+exports.avisoPedido = onDocumentCreated({ document: 'pedidos/{id}', region: 'southamerica-west1' }, async ev => {
+  const p = ev.data && ev.data.data(); if (!p) return;
+  const [av, proy] = await Promise.all([db.collection('avisos').where('rol', '==', 'jefe').get(), p.obra ? db.doc('proyectos/' + p.obra).get() : null]);
+  const obra = (proy && proy.exists && proy.data().nombre) || p.obra || '';
+  const quien = p.creadoPorNombre || p.nombre || '';
+  const cuerpo = (p.urgente ? 'URGENTE · ' : '') + (p.material || 'Material') + (p.cantidad ? ' (' + p.cantidad + ')' : '') + (obra ? ' · ' + obra : '') + (quien ? ' · ' + quien : '');
+  await enviar(av.docs.map(d => d.data().token), 'PA+ · Pedido de material', cuerpo);
+});
 
 exports.avisoNueve = onSchedule({ schedule: '0 9 * * 1-5', timeZone: TZ, region: 'us-central1' }, async () => {
   const hoy = hoySantiago(), anio = hoy.slice(0, 4), md = hoy.slice(5);

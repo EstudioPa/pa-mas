@@ -46,7 +46,7 @@ service cloud.firestore {
     match /blobs/{id} { allow read, create: if autorizado(); allow update, delete: if jefe(); }
 
     // Avisos al teléfono: cada celular guarda su propia dirección de avisos.
-    match /avisos/{id} { allow read: if yo(id) || jefe(); allow write: if (yo(id) && autorizado()) || jefe(); }
+    match /avisos/{id} { allow read: if yo(id) || (signed() && id.matches(request.auth.uid + '--[A-Za-z0-9]+')) || jefe(); allow write: if ((yo(id) || (signed() && id.matches(request.auth.uid + '--[A-Za-z0-9]+'))) && autorizado()) || jefe(); }
 
     // Celulares autorizados. El Jefe autoriza; o el celular se autoriza solo con un código QR vigente del Jefe.
     match /dispositivos/{uid} {

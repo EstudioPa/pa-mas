@@ -153,9 +153,16 @@
     const p = await Notification.requestPermission(); if (p !== 'granted') return 'rechazado';
     const reg = swListo ? await swListo : undefined;
     const tok = await firebase.messaging().getToken({ vapidKey: CFG.vapidKey, serviceWorkerRegistration: reg || undefined });
-    await fs.doc('avisos/' + auth.currentUser.uid).set({ token: tok, rol: PA.rol, maestroId: PA.maestroId || null, actualizado: new Date().toISOString() });
+    if (!tok) return 'error';
+    // Un documento por celular/computador (antes era uno por cuenta y el último aparato pisaba al anterior).
+    let dev = localStorage.getItem('paDev'); if (!dev) { dev = Math.random().toString(36).slice(2, 12); localStorage.setItem('paDev', dev); }
+    await fs.doc('avisos/' + auth.currentUser.uid + '--' + dev).set({ token: tok, rol: PA.rol, maestroId: PA.maestroId || null, uid: auth.currentUser.uid, aparato: (navigator.userAgent || '').slice(0, 160), actualizado: new Date().toISOString() });
+    localStorage.setItem('paAvisoOk', tok.slice(-12));
     return 'ok';
   };
+  // Con el permiso ya dado, vuelve a guardar la dirección de avisos al abrir (cambia al reinstalar la app).
+  PA.avisosRegistrados = () => !!localStorage.getItem('paAvisoOk');
+  autorizado.then(() => { try { if ('Notification' in window && Notification.permission === 'granted') PA.activarAvisos().catch(() => {}); } catch (_) {} });
   PA.estadoAvisos = () => ('Notification' in window) ? Notification.permission : 'no-soportado';
 
   // ---------- Fotos livianas ----------

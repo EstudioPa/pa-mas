@@ -901,8 +901,8 @@ function pideDolar(){ const hoy = today(); if (dolarHoy && dolarHoy.pedido === h
   try { const c = JSON.parse(localStorage.getItem('paDolar') || 'null'); if (c && c.pedido === hoy && c.v > 0 && c.f === hoy) { dolarHoy = c; return; } } catch (_) {}
   if (dolarPidiendo === hoy || !navigator.onLine) return; dolarPidiendo = hoy;
   fetch('https://mindicador.cl/api/dolar', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
-    const x = j && Array.isArray(j.serie) && j.serie[0]; if (!x) return; const v = Number(x.valor), f = fechaLocal(x.fecha);
-    if (!(v > 100) || f > hoy || (new Date(hoy) - new Date(f)) > 7 * 864e5) return;
+    const x = j && Array.isArray(j.serie) && j.serie.filter(y => y && fechaLocal(y.fecha) <= hoy).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)))[0]; if (!x) return; const v = Number(x.valor), f = fechaLocal(x.fecha);
+    if (!(v > 100) || (new Date(hoy) - new Date(f)) > 7 * 864e5) return;
     dolarHoy = { pedido: hoy, f, v }; try { localStorage.setItem('paDolar', JSON.stringify(dolarHoy)); } catch (_) {} pintaHoy();
   }).catch(() => {}).finally(() => { if (!(dolarHoy && dolarHoy.pedido === hoy)) setTimeout(() => { if (dolarPidiendo === hoy) dolarPidiendo = ''; }, 600000); }); }
 function pintaHoy(){
@@ -1364,7 +1364,7 @@ $('frmP').onsubmit = async e => {
   const mat = $('pMat').value.trim(); if (!mat) { $('pSt').textContent = 'Escribe qué material falta.'; return; }
   $('pSave').disabled = true; $('pSt').textContent = 'Enviando…';
   try {
-    await db.collection('pedidos').doc().set({ obra: $('pObra').value || obraId, material: mat.slice(0,120), cantidad: $('pCant').value.trim().slice(0,60), nota: $('pNota').value.trim().slice(0,300), urgente: $('pUrg').checked, estado: 'pedido', creadoEn: new Date().toISOString(), creadoPor: user ? ((await user.id()) || '') : '' });
+    await db.collection('pedidos').doc().set({ obra: $('pObra').value || obraId, material: mat.slice(0,120), cantidad: $('pCant').value.trim().slice(0,60), nota: $('pNota').value.trim().slice(0,300), urgente: $('pUrg').checked, estado: 'pedido', creadoEn: new Date().toISOString(), creadoPor: user ? ((await user.id()) || '') : '', creadoPorNombre: String(((asignaciones || {})[myId] || {}).nombre || '').slice(0, 60) });
     $('dlgP').close(); $('msg').textContent = 'Pedido enviado. Los socios lo verán en Pedidos.'; $('fEst').value = 'abiertos'; tab('ped');
   } catch (_) { $('pSt').textContent = 'No se pudo enviar el pedido. ¿Tienes permiso?'; }
   finally { $('pSave').disabled = false; }
@@ -1884,6 +1884,7 @@ $('frmCD').onsubmit = async e => {
 };
 // ---------- Asistencia en el inicio (solo jefe) ----------
 let hAsisF = '', hAsisSig = '';
+function avisosPendientes(){ if (!window.PA || !PA.estadoAvisos) return false; const e = PA.estadoAvisos(); return e === 'default' || (e === 'granted' && !(PA.avisosRegistrados && PA.avisosRegistrados())); }
 async function activarAvisos(){ if (!window.PA) return; const r = await PA.activarAvisos().catch(() => 'error'); $('msg').textContent = r === 'ok' ? 'Listo, este teléfono recibirá los avisos de PA+.' : r === 'no-soportado' ? 'Este teléfono no permite avisos. En iPhone, primero agrega PA+ a la pantalla de inicio.' : 'No se activaron los avisos. Puedes activarlos en los ajustes del teléfono.'; homeSig = ''; try { renderHome(); renderMh(); } catch (_) {} }
 const pasadas9 = () => { const d = new Date(), w = d.getDay(); return w >= 1 && w <= 5 && d.getHours() >= 9; };
 function sinFirmar9(){ if (!pasadas9()) return []; const f = today(); return maestrosAll.filter(m => !m.baja && (m.obras || []).some(k => !(proyectos[k] || {}).terminada) && !asisEstado(m, f)); }
@@ -1942,7 +1943,7 @@ function renderHome(){
     setHTML($('hNav'), [['obras', 'Obras', ks.length + (ks.length === 1 ? ' en marcha' : ' en marcha')], ['maestros', 'Maestros', actM.length ? fueH + ' de ' + actM.length + ' fueron hoy' : 'Agregar maestros'], ['factura', 'Subir factura', 'Foto o archivo'], ['oficina', 'Gastos de oficina', 'Sueldos, contador, oficina'], ['caja', 'Finanzas', 'Caja del estudio: nuestra, obras, invertida'], ['contador', 'Contador', 'Reporte del mes y documentos'], ['terminadas', 'Obras terminadas', termK.length + ' en el historial'], ['importar', 'Traer datos', 'Desde la app anterior']].filter(x => (x[0] !== 'terminadas' || termK.length) && (x[0] !== 'importar' || (window.PA && PA.rol === 'jefe'))).map(([k, t, sub], i) => `<button type="button" class="hnv" style="--i:${i}" data-hn="${k}"><b>${esc(t)}</b><span>${esc(sub)}</span></button>`).join('')); }
   else if ($('hNav').innerHTML) $('hNav').innerHTML = '';
   const avA = esSocio ? avisosAvance() : [], sinF = esSocio ? sinFirmar9() : [];
-  setHTML($('hAvisos'), (window.PA && PA.estadoAvisos && PA.estadoAvisos() === 'default' ? '<div class="aviso" style="margin:0 0 12px"><span>🔔 Activa los avisos en este teléfono para saber quién no ha marcado a las 9.</span><button data-avact="1">Activar avisos</button></div>' : '') + (sinF.length ? `<div class="aviso" style="margin:0 0 12px;background:#fbe3dc;border-color:#e08a7a"><span>⏰ <b>Son más de las 9 y ${sinF.length === 1 ? 'no ha marcado' : 'no han marcado'}:</b> ${sinF.map(m => esc(m.nombre)).join(', ')}.</span><button data-avsin="1">Ver asistencia</button></div>` : '') + avA.map(x => `<div class="aviso" style="margin:0 0 12px"><span><b>${esc(x.nom)}:</b> ${x.nunca ? 'todavía no subes un estado de avance' : 'hace ' + x.dias + ' días que no subes un estado de avance'}. Toca para subirlo.</span><button data-avinf="${esc(x.k)}">Subir avance</button></div>`).join(''));
+  setHTML($('hAvisos'), (avisosPendientes() ? '<div class="aviso" style="margin:0 0 12px"><span>🔔 Activa los avisos en este teléfono para saber de pedidos de material y quién no ha marcado a las 9.</span><button data-avact="1">Activar avisos</button></div>' : '') + (sinF.length ? `<div class="aviso" style="margin:0 0 12px;background:#fbe3dc;border-color:#e08a7a"><span>⏰ <b>Son más de las 9 y ${sinF.length === 1 ? 'no ha marcado' : 'no han marcado'}:</b> ${sinF.map(m => esc(m.nombre)).join(', ')}.</span><button data-avsin="1">Ver asistencia</button></div>` : '') + avA.map(x => `<div class="aviso" style="margin:0 0 12px"><span><b>${esc(x.nom)}:</b> ${x.nunca ? 'todavía no subes un estado de avance' : 'hace ' + x.dias + ' días que no subes un estado de avance'}. Toca para subirlo.</span><button data-avinf="${esc(x.k)}">Subir avance</button></div>`).join(''));
   const sig = JSON.stringify([rol, datos, term, asignLoaded, solMia, ofL.length, ofTotA, today(), honMesOn, honDocs]); if (sig === homeSig) return; homeSig = sig;
   const hora = new Date().getHours();
   $('hTit').innerHTML = '¿A qué <em>obra</em> vamos hoy?'; pintaHoy();
@@ -2652,7 +2653,7 @@ ${(proyectos[obraId] || {}).ubicacion ? `<div class="pct" style="grid-column:1/-
 <button class="mtile" style="--i:6" data-mh="mipdf">${IC.doc}Mi asistencia (PDF)</button>
 <button class="mtile" style="--i:4" data-mh="doc">${IC.plano}Planos</button>
 <button class="mtile" style="--i:5" data-mh="fic">${IC.doc}Mi contrato</button>
-${window.PA && PA.estadoAvisos && PA.estadoAvisos() === 'default' ? '<button class="mtile" style="--i:7" data-mh="avisos"><span class="c" aria-hidden="true">🔔</span>Activar avisos</button>' : ''}${pantallaOk() ? '' : '<button class="mtile ins" style="--i:6" data-mh="ins"><span class="c" aria-hidden="true">📲</span>Dejar la app en mi pantalla</button>'}`);
+${avisosPendientes() ? '<button class="mtile" style="--i:7" data-mh="avisos"><span class="c" aria-hidden="true">🔔</span>Activar avisos</button>' : ''}${pantallaOk() ? '' : '<button class="mtile ins" style="--i:6" data-mh="ins"><span class="c" aria-hidden="true">📲</span>Dejar la app en mi pantalla</button>'}`);
 }
 $('mhTiles').onclick = e => { const b = e.target.closest('[data-mh]'); if (!b) return; const a = b.dataset.mh;
   if (a === 'mipdf') { miAsistenciaPdf(b); return; }
