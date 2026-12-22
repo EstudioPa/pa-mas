@@ -726,12 +726,12 @@ Subir factura
 
 <dialog id="dlgA">
 <form class="dlg" id="frmA" method="dialog">
-<h3>Registrar abono del cliente</h3>
+<h3 id="aTit">Registrar abono del cliente</h3>
 <div class="two"><div class="f"><label for="aMonto">Monto recibido ($)</label><input id="aMonto" inputmode="numeric" required></div>
 <div class="f"><label for="aFecha">Fecha</label><input id="aFecha" type="date" required></div></div>
 <div class="f"><label for="aNota">Detalle (opcional)</label><input id="aNota" placeholder="Ej: Estado de pago N° 2, transferencia"></div>
 <div id="aSt" class="status" role="status"></div>
-<div class="acts"><button type="button" id="aCancel" class="btn alt">Cancelar</button><button type="submit" id="aSave" class="btn">Guardar</button></div>
+<div class="acts"><button type="button" id="aDel" class="btn alt del hide" style="margin-right:auto">Eliminar abono</button><button type="button" id="aCancel" class="btn alt">Cancelar</button><button type="submit" id="aSave" class="btn">Guardar</button></div>
 </form>
 </dialog>
 
@@ -2930,7 +2930,7 @@ function renderPlata(){
   setHTML($('money'), `<div style="--i:1"><span>Presupuesto total</span><b>${tot ? mm(tot) : '—'}</b></div><div style="--i:2"><span>Abonado por el cliente</span><b>${mm(cobrado)}</b>${tot ? `<span>${Math.round(cobrado/tot*100)} % del presupuesto</span>` : ''}</div>
 <div style="--i:3"><span>Gastado${hon ? ' (total obra)' : ''}</span><b>${mm(gastado)}</b>${hon ? `<span>Obra ${mm(obraG)} + honorarios ${mm(hon)}</span>` : ''}${tot ? `<span>${Math.round(gastado/tot*100)} % del presupuesto</span>` : ''}</div><div style="--i:4" class="${caja < 0 ? 'neg' : ''}"><span>Abonado menos gastado</span><b>${mm(caja)}</b>${tot ? `<span>Falta cobrar ${mm(Math.max(0, tot - cobrado))}</span>` : ''}</div>`);
   renderAcciones(obraG);
-  $('abonos').innerHTML = ing.length ? ing.map(x => `<div class="abono"><span>${esc(fdate(x.fecha))}${x.nota ? ' · ' + esc(x.nota) : ''}</span><b>${clp(x.monto)}</b></div>`).join('') : '<div class="pct">Todavía no hay abonos registrados en esta obra.</div>';
+  $('abonos').innerHTML = ing.length ? ing.map(x => `<button type="button" class="abono" data-abo="${esc(x.id)}" title="Tocar para corregir o eliminar" style="width:100%;border:0;background:none;color:inherit;text-align:left;cursor:pointer;font:inherit"><span>${esc(fdate(x.fecha))}${x.nota ? ' · ' + esc(x.nota) : ''} <span class="pct">✎</span></span><b>${clp(x.monto)}</b></button>`).join('') + '<div class="pct" style="margin-top:4px">Toca un abono para corregirlo o eliminarlo.</div>' : '<div class="pct">Todavía no hay abonos registrados en esta obra.</div>';
 }
 let obraEdit = null;
 function leerGeo(txt, rad, exigir){
@@ -2972,11 +2972,24 @@ $('frmO').onsubmit = async e => {
   } catch (err) { $('oSt').textContent = 'No se pudo guardar.'; console.warn(err); }
   finally { $('oSave').disabled = false; }
 };
-$('bAbono').onclick = () => { $('aMonto').value = ''; $('aFecha').value = today(); $('aNota').value = ''; $('aSt').textContent = ''; $('dlgA').showModal(); };
+let abonoEdit = null;
+$('bAbono').onclick = () => { abonoEdit = null; $('aTit').textContent = 'Registrar abono del cliente'; $('aDel').classList.add('hide'); $('aDel').dataset.ok = ''; $('aDel').textContent = 'Eliminar abono'; $('aMonto').value = ''; $('aFecha').value = today(); $('aNota').value = ''; $('aSt').textContent = ''; $('dlgA').showModal(); };
+$('abonos').onclick = e => { const b = e.target.closest('[data-abo]'); if (!b) return; const x = ingresosAll.find(i => i.id === b.dataset.abo); if (!x) return; abonoEdit = x;
+  $('aTit').textContent = 'Corregir abono'; $('aDel').classList.remove('hide'); $('aDel').dataset.ok = ''; $('aDel').textContent = 'Eliminar abono'; $('aMonto').value = Number(x.monto || 0).toLocaleString('es-CL'); $('aFecha').value = String(x.fecha || '').slice(0, 10); $('aNota').value = x.nota || ''; $('aSt').textContent = ''; $('dlgA').showModal(); };
+// Abono traspasado del Excel: vive dentro del documento historial/{obra--mes}, en la lista i
+async function abonoHist(x, nuevo){ const [, hid, ik] = String(x.id).split('~'), k = Number(String(ik).slice(1)), h = histDocs[hid]; if (!h) throw new Error('sin historial');
+  const arr = (h.i || []).map(y => Object.assign({}, y)); if (!arr[k]) throw new Error('sin abono');
+  if (nuevo) arr[k] = Object.assign(arr[k], { f: nuevo.fecha, m: nuevo.monto, d: nuevo.nota, me: '' }); else arr.splice(k, 1);
+  await db.doc('historial/' + hid).update({ i: arr }); }
+$('aDel').onclick = async () => { const b = $('aDel'); if (!abonoEdit || !db) return; if (b.dataset.ok !== '1') { b.dataset.ok = '1'; b.textContent = 'Confirmar: eliminar'; return; }
+  try { if (String(abonoEdit.id).startsWith('h~')) await abonoHist(abonoEdit, null); else { await db.doc('ingresosBorrados/' + abonoEdit.id).set(Object.assign({}, abonoEdit, { borrado: new Date().toISOString() })).catch(() => {}); await db.doc('ingresos/' + abonoEdit.id).delete(); }
+    $('dlgA').close(); $('msg').textContent = 'Abono eliminado.'; } catch (err) { $('aSt').textContent = 'No se pudo eliminar.'; console.warn(err); } };
 $('aCancel').onclick = () => $('dlgA').close();
 $('frmA').onsubmit = async e => {
   e.preventDefault(); if (!db) return; const m = numero($('aMonto').value); if (!m) { $('aSt').textContent = 'Escribe el monto.'; return; }
-  try { await db.collection('ingresos').doc().set({ obra: obraId, fecha: $('aFecha').value || today(), monto: m, nota: $('aNota').value.trim().slice(0,200), creadoEn: new Date().toISOString() }); $('dlgA').close(); $('msg').textContent = 'Abono registrado.'; }
+  const nuevo = { fecha: $('aFecha').value || today(), monto: m, nota: $('aNota').value.trim().slice(0,200) };
+  try { if (abonoEdit) { if (String(abonoEdit.id).startsWith('h~')) await abonoHist(abonoEdit, nuevo); else await db.doc('ingresos/' + abonoEdit.id).set(Object.assign({}, nuevo, { editadoEn: new Date().toISOString(), antes: { fecha: abonoEdit.fecha || '', monto: Number(abonoEdit.monto) || 0, nota: abonoEdit.nota || '' } }), { merge: true }); $('dlgA').close(); $('msg').textContent = 'Abono corregido.'; return; }
+    await db.collection('ingresos').doc().set({ obra: obraId, fecha: nuevo.fecha, monto: m, nota: nuevo.nota, creadoEn: new Date().toISOString() }); $('dlgA').close(); $('msg').textContent = 'Abono registrado.'; }
   catch (_) { $('aSt').textContent = 'No se pudo guardar.'; }
 };
 
