@@ -24,6 +24,8 @@ service cloud.firestore {
     match /asignaciones/{id} { allow read: if autorizado(); allow write: if jefe(); }
     match /tareas/{id}       { allow read, write: if autorizado(); }
     match /pedidos/{id}      { allow read, write: if autorizado(); }
+    // Comunicados del Jefe a los maestros: todos los autorizados leen; solo el Jefe escribe (catch-all).
+    match /comunicados/{id}  { allow read: if autorizado(); }
     match /perfiles/{id}     { allow read: if autorizado(); allow write: if yo(id) || jefe(); }
 
     match /firmas/{id}         { allow read: if autorizado(); allow write: if (yo(id) && autorizado()) || jefe(); }

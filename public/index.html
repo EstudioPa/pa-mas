@@ -726,6 +726,19 @@ Subir factura
 </form>
 </dialog>
 
+<dialog id="dlgCom">
+<form class="dlg" id="frmCom" method="dialog">
+<h3>Comunicado a los maestros</h3>
+<p class="pct" style="margin:0 0 8px">Les llega como aviso al celular a todos los maestros con avisos activados, y lo ven arriba en su inicio por 3 días.</p>
+<div class="f"><label for="comTxt">Mensaje</label><textarea id="comTxt" rows="4" maxlength="400" placeholder="Ej: Hoy se suspende el trabajo por lluvia. Mañana a las 8:00 como siempre."></textarea></div>
+<div class="f"><label for="comObra">Para</label><select id="comObra"></select></div>
+<div id="comSt" class="status" role="status"></div>
+<div class="acts"><button type="button" id="comCancel" class="btn alt">Cerrar</button><button type="submit" class="btn">Enviar comunicado</button></div>
+<h4 style="margin:16px 0 6px">Últimos comunicados</h4>
+<div id="comLista" class="abonos"></div>
+</form>
+</dialog>
+
 <dialog id="dlgA">
 <form class="dlg" id="frmA" method="dialog">
 <h3 id="aTit">Registrar abono del cliente</h3>
@@ -1885,7 +1898,17 @@ $('frmCD').onsubmit = async e => {
 // ---------- Asistencia en el inicio (solo jefe) ----------
 let hAsisF = '', hAsisSig = '';
 function avisosPendientes(){ if (!window.PA || !PA.estadoAvisos) return false; const e = PA.estadoAvisos(); return e === 'default' || (e === 'granted' && !(PA.avisosRegistrados && PA.avisosRegistrados())); }
-let avisoRes = '';
+let avisoRes = '', comunicados = [];
+// Comunicados: el Jefe escribe, los maestros los ven arriba en su inicio por 3 días y les llega aviso al celular (función avisoPedido).
+const comVigentes = () => { const lim = new Date(Date.now() - 3 * 864e5).toISOString(); return comunicados.filter(c => String(c.creadoEn) >= lim && (!c.obra || c.obra === obraId || misObras().includes(c.obra))).slice(0, 3); };
+function comHtml(){ return comVigentes().map(c => `<div class="aviso" style="grid-column:1/-1;font-size:16px;display:block"><b>📢 Comunicado del Jefe · ${esc(fdate(String(c.creadoEn).slice(0, 10)))}</b><br>${esc(c.texto)}</div>`).join(''); }
+function pintaComLista(){ const n = nombres(); setHTML($('comLista'), comunicados.slice(0, 15).map(c => `<div class="abono" style="display:block"><span class="pct">${esc(fdate(String(c.creadoEn).slice(0, 10)))} · ${c.obra ? esc(n[c.obra] || c.obra) : 'Todos los maestros'}${c.avisado ? ' · aviso enviado' : ' · enviando aviso…'}</span><br>${esc(c.texto)} <button type="button" class="btn alt" data-comdel="${esc(c.id)}" style="padding:2px 10px;font-size:12px;margin-left:6px">Borrar</button></div>`).join('') || '<div class="pct">Todavía no hay comunicados.</div>'); }
+function abrirCom(){ const n = nombres(); $('comObra').innerHTML = '<option value="">Todos los maestros</option>' + Object.keys(n).filter(k => !(proyectos[k] || {}).terminada).map(k => `<option value="${esc(k)}">Solo ${esc(n[k])}</option>`).join(''); $('comTxt').value = ''; $('comSt').textContent = ''; pintaComLista(); $('dlgCom').showModal(); }
+$('comCancel').onclick = () => $('dlgCom').close();
+$('frmCom').onsubmit = async e => { e.preventDefault(); const t = $('comTxt').value.trim(); if (!t) { $('comSt').textContent = 'Escribe el mensaje.'; return; }
+  try { await db.collection('comunicados').doc().set({ texto: t.slice(0, 400), obra: $('comObra').value || '', creadoEn: new Date().toISOString(), autor: user ? ((await user.id()) || '') : '' }); $('comTxt').value = ''; $('comSt').textContent = 'Enviado. El aviso llega a los celulares en menos de un minuto.'; }
+  catch (_) { $('comSt').textContent = 'No se pudo enviar.'; } };
+$('comLista').onclick = async e => { const b = e.target.closest('[data-comdel]'); if (!b) return; if (b.dataset.ok !== '1') { b.dataset.ok = '1'; b.textContent = '¿Seguro?'; return; } try { await db.doc('comunicados/' + b.dataset.comdel).delete(); } catch (_) {} };
 async function activarAvisos(){ if (!window.PA) return; avisoRes = 'Activando avisos…'; homeSig = ''; try { renderHome(); renderMh(); } catch (_) {} const r = await PA.activarAvisos().catch(e => 'error ' + ((e && (e.code || e.message)) || '')); console.warn('avisos', r); avisoRes = $('msg').textContent = r === 'ok' ? 'Listo, este teléfono recibirá los avisos de PA+.' : r === 'no-soportado' ? 'Este teléfono no permite avisos. En iPhone, primero agrega PA+ a la pantalla de inicio.' : r === 'rechazado' ? 'El teléfono tiene los avisos bloqueados para PA+. Actívalos en Ajustes › Notificaciones › PA+.' : 'No se pudieron activar los avisos (' + String(r).slice(6, 80) + '). Cierra PA+, ábrela de nuevo y vuelve a intentar.'; homeSig = ''; try { renderHome(); renderMh(); } catch (_) {} }
 const pasadas9 = () => { const d = new Date(), w = d.getDay(); return w >= 1 && w <= 5 && d.getHours() >= 9; };
 function sinFirmar9(){ if (!pasadas9()) return []; const f = today(); return maestrosAll.filter(m => !m.baja && (m.obras || []).some(k => !(proyectos[k] || {}).terminada) && !asisEstado(m, f)); }
@@ -1941,7 +1964,7 @@ function renderHome(){
   const anioHoy = String(new Date().getFullYear()), ofL = esSocio ? ofLineas() : [], ofAn = ofL.filter(l => String(l.f).startsWith(anioHoy)), ofTotA = ofAn.reduce((a,l) => a + (Number(l.m)||0), 0);
   renderHomeAsis();
   if (esSocio) { const hoyF = today(), actM = maestrosAll.filter(m => !m.baja), fueH = actM.filter(m => { const x = asisEstado(m, hoyF); return x && (x.k === 'ok' || x.k === 'md'); }).length;
-    setHTML($('hNav'), [['obras', 'Obras', ks.length + (ks.length === 1 ? ' en marcha' : ' en marcha')], ['maestros', 'Maestros', actM.length ? fueH + ' de ' + actM.length + ' fueron hoy' : 'Agregar maestros'], ['factura', 'Subir factura', 'Foto o archivo'], ['oficina', 'Gastos de oficina', 'Sueldos, contador, oficina'], ['caja', 'Finanzas', 'Caja del estudio: nuestra, obras, invertida'], ['contador', 'Contador', 'Reporte del mes y documentos'], ['terminadas', 'Obras terminadas', termK.length + ' en el historial'], ['importar', 'Traer datos', 'Desde la app anterior']].filter(x => (x[0] !== 'terminadas' || termK.length) && (x[0] !== 'importar' || (window.PA && PA.rol === 'jefe'))).map(([k, t, sub], i) => `<button type="button" class="hnv" style="--i:${i}" data-hn="${k}"><b>${esc(t)}</b><span>${esc(sub)}</span></button>`).join('')); }
+    setHTML($('hNav'), [['obras', 'Obras', ks.length + (ks.length === 1 ? ' en marcha' : ' en marcha')], ['maestros', 'Maestros', actM.length ? fueH + ' de ' + actM.length + ' fueron hoy' : 'Agregar maestros'], ['factura', 'Subir factura', 'Foto o archivo'], ['oficina', 'Gastos de oficina', 'Sueldos, contador, oficina'], ['comunicados', 'Comunicados', 'Aviso a los maestros'], ['caja', 'Finanzas', 'Caja del estudio: nuestra, obras, invertida'], ['contador', 'Contador', 'Reporte del mes y documentos'], ['terminadas', 'Obras terminadas', termK.length + ' en el historial'], ['importar', 'Traer datos', 'Desde la app anterior']].filter(x => (x[0] !== 'terminadas' || termK.length) && (x[0] !== 'importar' || (window.PA && PA.rol === 'jefe'))).map(([k, t, sub], i) => `<button type="button" class="hnv" style="--i:${i}" data-hn="${k}"><b>${esc(t)}</b><span>${esc(sub)}</span></button>`).join('')); }
   else if ($('hNav').innerHTML) $('hNav').innerHTML = '';
   const avA = esSocio ? avisosAvance() : [], sinF = esSocio ? sinFirmar9() : [];
   setHTML($('hAvisos'), (avisosPendientes() || avisoRes ? '<div class="aviso" style="margin:0 0 12px"><span>🔔 ' + (avisoRes ? esc(avisoRes) : 'Activa los avisos en este teléfono para saber de pedidos de material y quién no ha marcado a las 9.') + '</span>' + (avisosPendientes() ? '<button data-avact="1">Activar avisos</button>' : '') + '</div>' : '') + (sinF.length ? `<div class="aviso" style="margin:0 0 12px;background:#fbe3dc;border-color:#e08a7a"><span>⏰ <b>Son más de las 9 y ${sinF.length === 1 ? 'no ha marcado' : 'no han marcado'}:</b> ${sinF.map(m => esc(m.nombre)).join(', ')}.</span><button data-avsin="1">Ver asistencia</button></div>` : '') + avA.map(x => `<div class="aviso" style="margin:0 0 12px"><span><b>${esc(x.nom)}:</b> ${x.nunca ? 'todavía no subes un estado de avance' : 'hace ' + x.dias + ' días que no subes un estado de avance'}. Toca para subirlo.</span><button data-avinf="${esc(x.k)}">Subir avance</button></div>`).join(''));
@@ -1989,6 +2012,7 @@ $('frmCaja').onsubmit = async ev => { ev.preventDefault(); const monto = Number(
   const d = { fecha: $('cmFecha').value, monto, tipo: $('cmTipo').value, detalle: $('cmDet').value.trim(), nota: $('cmNota').value.trim(), actualizado: new Date().toISOString() };
   try { if (cajaEdit) await db.doc('caja/' + cajaEdit.id).set(d); else await db.collection('caja').add(Object.assign({ creado: d.actualizado }, d)); $('dlgCajaM').close(); } catch (e) { $('cmSt').textContent = 'No se pudo guardar: ' + e.message; } };
 $('hNav').onclick = e => { const b = e.target.closest('[data-hn]'); if (!b) return; const k = b.dataset.hn;
+  if (k === 'comunicados') { abrirCom(); return; }
   if (k === 'caja') { abrirCaja(); return; }
   if (k === 'importar') { if (window.PA && PA.abrirImportar) PA.abrirImportar(); return; }
   if (k === 'factura') { openDlg(null); return; }
@@ -2646,7 +2670,7 @@ function renderMh(){
   const r = hoyReg(), sig = !r || !r.entrada ? 'entrada' : !r.salida ? 'salida' : '';
   const nT = tareas().filter(t => t.durSem > 0 && (Number(t.avance)||0) < 100 && t.inicioSem <= semHoy() && t.inicioSem + t.durSem > semHoy() - 2).length;
   const nP = pedidosAll.filter(p => p.obra === obraId && p.estado !== 'entregado').length;
-  setHTML($('mhTiles'), `${sig === 'entrada' && pasadas9() ? '<div class="aviso" style="grid-column:1/-1;background:#fbe3dc;border-color:#e08a7a;font-size:17px"><span>⏰ <b>Son más de las 9 y aún no marcas tu entrada.</b> Toca el botón de abajo.</span></div>' : ''}<button class="mtile prin ${sig ? '' : 'ok'}" style="--i:0" data-mh="marcar"><span class="c" aria-hidden="true">${sig ? '+' : '✓'}</span>${sig === 'entrada' ? 'Marcar entrada' : sig === 'salida' ? 'Marcar salida' : 'Listo por hoy'}${r && r.entrada ? `<small>Entraste ${hhmm(r.entrada.hora)} · <span data-desde="${esc(r.entrada.hora)}" data-hasta="${esc(r.salida ? r.salida.hora : '')}">${durTxt((r.salida ? new Date(r.salida.hora) : new Date()) - new Date(r.entrada.hora))}</span></small>` : ''}</button>
+  setHTML($('mhTiles'), `${comHtml()}${sig === 'entrada' && pasadas9() ? '<div class="aviso" style="grid-column:1/-1;background:#fbe3dc;border-color:#e08a7a;font-size:17px"><span>⏰ <b>Son más de las 9 y aún no marcas tu entrada.</b> Toca el botón de abajo.</span></div>' : ''}<button class="mtile prin ${sig ? '' : 'ok'}" style="--i:0" data-mh="marcar"><span class="c" aria-hidden="true">${sig ? '+' : '✓'}</span>${sig === 'entrada' ? 'Marcar entrada' : sig === 'salida' ? 'Marcar salida' : 'Listo por hoy'}${r && r.entrada ? `<small>Entraste ${hhmm(r.entrada.hora)} · <span data-desde="${esc(r.entrada.hora)}" data-hasta="${esc(r.salida ? r.salida.hora : '')}">${durTxt((r.salida ? new Date(r.salida.hora) : new Date()) - new Date(r.entrada.hora))}</span></small>` : ''}</button>
 ${(proyectos[obraId] || {}).ubicacion ? `<div class="pct" style="grid-column:1/-1;text-align:center;margin-top:-4px">📍 Para marcar debes estar en la obra (${(proyectos[obraId].ubicacion.radio) || 150} m a la redonda)</div>` : ''}
 <button class="mtile" style="--i:1" data-mh="pedir">${IC.caja}Pedir material${nP ? `<small>${nP} en camino</small>` : ''}</button>
 <button class="mtile" style="--i:2" data-mh="tar">${IC.lista}Mis tareas${nT ? `<small>${nT} ahora</small>` : ''}</button>
@@ -3057,6 +3081,7 @@ render();
   if (dueno) { db.collection('maestros').onSnapshot(s => { maestrosAll = s.docs.map(d => Object.assign({ id: d.id }, d.data())); subAsis(); render(); }, () => {}); db.collection('asistenciaManual').onSnapshot(s => { asisManual = s.docs.map(d => Object.assign({ id: d.id }, d.data())); render(); }, () => {}); }
   db.collection('tareas').onSnapshot(s => { tareasAll = s.docs.map(d => Object.assign({ id: d.id }, d.data())); if (!s.metadata.fromCache) tareasLoaded = true; render(); }, () => { tareasLoaded = true; render(); });
   db.collection('planos').onSnapshot(s => { docsAll = s.docs.map(d => Object.assign({ id: d.id }, d.data())); if (!s.metadata.fromCache) docsLoaded = true; render(); }, () => { docsLoaded = true; render(); });
+  db.collection('comunicados').orderBy('creadoEn', 'desc').limit(30).onSnapshot(s => { comunicados = s.docs.map(d => Object.assign({ id: d.id }, d.data())); try { renderMh(); if ($('dlgCom').open) pintaComLista(); } catch (_) {} }, () => {});
   db.collection('pedidos').onSnapshot(s => { pedidosAll = s.docs.map(d => Object.assign({ id: d.id }, d.data())); if (!s.metadata.fromCache) pedidosLoaded = true; render(); }, () => { pedidosLoaded = true; render(); });
   if (!dueno) { loaded = true; render(); return; }
   const timer = setTimeout(() => { if (!loaded) $('msg').textContent = 'Los datos están tardando en llegar…'; }, 10000);

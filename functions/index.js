@@ -23,8 +23,22 @@ async function enviar(tokens, title, body){
 
 // Pedido de material nuevo: cada minuto revisa los pedidos recientes sin avisar y avisa a todos los celulares de los Jefes.
 // (Va por horario y no como disparador de Firestore porque ese necesita permisos de Eventarc que la cuenta de publicación no tiene.)
+// Comunicados del Jefe: aviso a los celulares de los maestros (todos, o solo los asignados a la obra elegida).
+async function avisarComunicados(desde){
+  const s = await db.collection('comunicados').where('creadoEn', '>=', desde).get();
+  const nuevos = s.docs.filter(d => !d.data().avisado); if (!nuevos.length) return;
+  const [av, maes] = await Promise.all([db.collection('avisos').where('rol', '==', 'maestro').get(), db.collection('maestros').get()]);
+  const obrasDe = {}; maes.docs.forEach(d => { obrasDe[d.id] = d.data().obras || []; });
+  for (const d of nuevos) {
+    const c = d.data(), tk = av.docs.map(x => x.data()).filter(a => !c.obra || (obrasDe[a.maestroId] || []).includes(c.obra)).map(a => a.token);
+    await d.ref.set({ avisado: new Date().toISOString(), avisadoA: tk.length }, { merge: true });
+    await enviar(tk, 'PA+ · Comunicado', String(c.texto || '').slice(0, 300));
+  }
+}
+
 exports.avisoPedido = onSchedule({ schedule: 'every 1 minutes', timeZone: TZ, region: 'us-central1' }, async () => {
   const desde = new Date(Date.now() - 30 * 60000).toISOString();
+  await avisarComunicados(desde);
   const s = await db.collection('pedidos').where('creadoEn', '>=', desde).get();
   const nuevos = s.docs.filter(d => !d.data().avisadoJefes); if (!nuevos.length) return;
   const av = await db.collection('avisos').where('rol', '==', 'jefe').get(), tokens = av.docs.map(d => d.data().token);
