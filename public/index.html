@@ -3040,7 +3040,7 @@ $('bEpArq').onclick = async () => {
     const filas = c.filas.filter(f => f.cat >= 'A' && f.cat <= 'I'), directo = filas.reduce((a, f) => a + val(f), 0);
     const contrato = c.contrato || directo, gg = Math.max(0, contrato - directo);
     const ejec = filas.reduce((a, f) => a + val(f) * Math.min(100, f.avance) / 100, 0), avDir = directo ? ejec / directo * 100 : 0;
-    const ggEj = gg * avDir / 100, ejTot = ejec + ggEj, avTot = contrato ? ejTot / contrato * 100 : 0;
+    const rDir = directo ? filas.reduce((a, f) => a + val(f) * Math.min(100, f.real, f.avance) / 100, 0) / directo * 100 : 0, ggEj = gg * avDir / 100, ejTot = ejec + ggEj, avTot = contrato ? ejTot / contrato * 100 : 0;
     let logo = null; try { const r = await fetch('logo-negro.jpg'); if (r.ok) logo = new Uint8Array(await r.arrayBuffer()); } catch (_) {}
     const cabeza = (primera) => { y = M; if (logo) doc.addImage(logo, 'JPEG', M, y - 2, 52, 8.2);
       t('ESTADO DE PAGO N° ' + (c.cfg.n || ''), W - M, 13, true, 'right'); y += 5; t(nom + ' · corte al ' + fdate(c.cfg.corte), W - M, 9, false, 'right', [90, 90, 90]); y += 8;
@@ -3048,15 +3048,17 @@ $('bEpArq').onclick = async () => {
         const dato = (k, v, x) => { t(k, x, 7.5, false, null, [110, 110, 110]); y += 3.8; t(v, x, 9, true); y -= 3.8; };
         dato('Obra', nom, M); dato('Ubicación', String(typeof ob.ubicacion === 'string' ? ob.ubicacion : '').split('·')[0].trim() || '—', 75); dato('Período', (c.cfg.desde ? fdate(c.cfg.desde) : 'inicio de obra') + ' al ' + fdate(c.cfg.corte), 140); dato('Monto del contrato (IVA incl.)', clp(contrato), 215);
         y += 10; } };
+    const hoyC = fdate(today()).slice(0, 5), corC = fdate(c.cfg.corte).slice(0, 5);
     const enc = () => { doc.setFillColor(242, 239, 233); doc.rect(M, y - 4, W - 2 * M, 9, 'F');
       const h = (s, x, al) => t(s, x, 7, true, al, [60, 60, 60]);
-      h('Ítem', M + 1); h('Partida', M + 13); h('Materiales', 113, 'right'); h('Mano de obra', 135, 'right'); h('Valor total', 158, 'right'); h('% anterior', 174, 'right'); h('% período', 190, 'right'); h('% acum.', 205, 'right');
-      h('Monto período', 230, 'right'); h('Monto acumulado', 256, 'right'); h('Saldo', W - M - 1, 'right'); y += 8; };
-    const linea = (cod, nm, v, ant, act, bold, col, mm) => { const acu = ant + act, mP = v * act / 100, mA = v * acu / 100;
+      h('Ítem', M + 1); h('Partida', M + 13); h('Materiales', 113, 'right'); h('Mano de obra', 135, 'right'); h('Valor total', 158, 'right'); h('% real', 174, 'right'); h('+ proyec.', 190, 'right'); h('% al ' + corC, 205, 'right');
+      h('Monto real', 230, 'right'); h('Monto al ' + corC, 256, 'right'); h('Saldo', W - M - 1, 'right'); y += 8; };
+    // por partida: % real hoy, lo que agrega la proyección y el % al corte (pedido 22-12: porcentajes de cada partida, no del total)
+    const linea = (cod, nm, v, ant, acu, bold, col, mm) => { const act = Math.max(0, acu - ant), mP = v * ant / 100, mA = v * acu / 100;
       if (y > H - 16) { doc.addPage(); cabeza(false); enc(); }
       const cc = col || (acu ? [25, 25, 25] : [140, 140, 140]), z = 8;
       t(cod, M + 1, z, bold, null, cc); t(doc.splitTextToSize(nm, mm ? 66 : 120)[0], M + 13, z, bold, null, cc); if (mm) { t(mm[0] ? clp(mm[0]) : '—', 113, z, bold, 'right', cc); t(mm[1] ? clp(mm[1]) : '—', 135, z, bold, 'right', cc); } t(v ? clp(v) : '—', 158, z, bold, 'right', cc);
-      t(pc(ant), 174, z, bold, 'right', cc); t(pc(act), 190, z, bold, 'right', cc); t(pc(acu), 205, z, bold, 'right', cc);
+      t(pc(ant), 174, z, bold, 'right', cc); t(act ? '+' + pc(act) : '—', 190, z, bold, 'right', cc); t(pc(acu), 205, z, bold, 'right', cc);
       t(clp(Math.round(mP)), 230, z, bold, 'right', cc); t(clp(Math.round(mA)), 256, z, bold, 'right', cc); t(clp(Math.round(v - mA)), W - M - 1, z, bold, 'right', cc); y += 5; };
     cabeza(true); t('1. Avance valorizado según presupuesto', M, 10.5, true); y += 6; enc();
     // Solo partidas con avance (pedido 22-12); el subtotal de la categoría y el costo directo siguen siendo los del presupuesto completo.
@@ -3064,23 +3066,23 @@ $('bEpArq').onclick = async () => {
     for (const k of cats) { const fs = filas.filter(f => f.cat === k), tv = fs.reduce((a, f) => a + val(f), 0), te = fs.reduce((a, f) => a + val(f) * Math.min(100, f.avance) / 100, 0);
       if (y > H - 26) { doc.addPage(); cabeza(false); enc(); }
       t(String(CATNAME[k] || k).toUpperCase(), M + 1, 8, true, null, [138, 108, 79]); y += 5;
-      for (const f of fs.filter(f => f.avance > 0)) linea(f.codigo, f.nombre, val(f), 0, Math.min(100, f.avance), false, null, [f.base, f.valorMO]);
-      doc.setDrawColor(215); doc.line(M + 13, y - 3.6, W - M, y - 3.6); linea('', 'Total ' + String(CATNAME[k] || k).replace(/^[A-K]\.\s*/, '').toLowerCase() + ' (toda la categoría)', tv, 0, tv ? te / tv * 100 : 0, true, [25, 25, 25], [fs.reduce((a, f) => a + f.base, 0), fs.reduce((a, f) => a + f.valorMO, 0)]); y += 1.5; }
+      for (const f of fs.filter(f => f.avance > 0)) linea(f.codigo, f.nombre, val(f), Math.min(100, f.real, f.avance), Math.min(100, f.avance), false, null, [f.base, f.valorMO]);
+      doc.setDrawColor(215); doc.line(M + 13, y - 3.6, W - M, y - 3.6); linea('', 'Total ' + String(CATNAME[k] || k).replace(/^[A-K]\.\s*/, '').toLowerCase() + ' (toda la categoría)', tv, tv ? fs.reduce((a, f) => a + val(f) * Math.min(100, f.real, f.avance) / 100, 0) / tv * 100 : 0, tv ? te / tv * 100 : 0, true, [25, 25, 25], [fs.reduce((a, f) => a + f.base, 0), fs.reduce((a, f) => a + f.valorMO, 0)]); y += 1.5; }
     if (y > H - 30) { doc.addPage(); cabeza(false); enc(); }
-    doc.setDrawColor(120); doc.line(M, y - 3.6, W - M, y - 3.6); linea('', 'Costo directo (todas las partidas)', directo, 0, avDir, true, [25, 25, 25], [filas.reduce((a, f) => a + f.base, 0), filas.reduce((a, f) => a + f.valorMO, 0)]);
-    if (gg) linea('', 'Gastos generales y honorarios (según contrato, en proporción al avance)', gg, 0, avDir);
-    doc.setFillColor(242, 239, 233); doc.rect(M, y - 4, W - 2 * M, 6.5, 'F'); linea('', 'TOTAL CONTRATO', contrato, 0, avTot, true, [25, 25, 25]); y += 6;
-    t('Se muestran solo las partidas con avance; las demás están en 0 % y se incluyen en los totales.', M + 1, 7.5, false, null, [120, 120, 120]); y += 6;
+    doc.setDrawColor(120); doc.line(M, y - 3.6, W - M, y - 3.6); linea('', 'Costo directo (todas las partidas)', directo, rDir, avDir, true, [25, 25, 25], [filas.reduce((a, f) => a + f.base, 0), filas.reduce((a, f) => a + f.valorMO, 0)]);
+    if (gg) linea('', 'Gastos generales y honorarios (según contrato, en proporción al avance)', gg, rDir, avDir);
+    doc.setFillColor(242, 239, 233); doc.rect(M, y - 4, W - 2 * M, 6.5, 'F'); linea('', 'TOTAL CONTRATO', contrato, contrato ? (directo * rDir + gg * rDir) / contrato : 0, avTot, true, [25, 25, 25]); y += 6;
+    t('% real: avance medido en obra al ' + fdate(today()) + '. + proyección: lo que se suma hasta el ' + fdate(c.cfg.corte) + '. Solo partidas con avance; las demás están en 0 %.', M + 1, 7.5, false, null, [120, 120, 120]); y += 6;
     // 2. Gasto real y proyección por ítem (pedido 22-12: mano de obra, real gastado y proyección)
     { const hoyTxt = fdate(today()).slice(0, 5), rs = c.rend.filter(x => x.real || x.proy || x.ppto), pr2 = (v, tt) => tt ? pc(v / tt * 100) : '—';
-      if (y > H - 40) { doc.addPage(); cabeza(false); y += 6; }
+      if (y + (rs.length + 1) * 5 + 30 > H - 12) { doc.addPage(); cabeza(false); y += 6; } // la sección 2 va entera en una hoja (pedido 22-12)
       t('2. Gasto real y proyección por ítem', M, 10.5, true); y += 6;
       doc.setFillColor(242, 239, 233); doc.rect(M, y - 4, W - 2 * M, 9, 'F');
       const h = (s, x, al) => t(s, x, 7, true, al, [60, 60, 60]);
-      h('Ítem', M + 1); h('Presupuesto', 128, 'right'); h('Gastado real al ' + hoyTxt, 160, 'right'); h('Proyectado al ' + fdate(c.cfg.corte).slice(0, 5), 192, 'right'); h('Total', 220, 'right'); h('% de su presupuesto', 250, 'right'); h('% del contrato', W - M - 1, 'right'); y += 8;
+      h('Ítem', M + 1); h('Presupuesto', 128, 'right'); h('Gastado real al ' + hoyTxt, 160, 'right'); h('Proyectado al ' + fdate(c.cfg.corte).slice(0, 5), 192, 'right'); h('Total', 220, 'right'); h('% de su presupuesto', W - M - 1, 'right'); y += 8;
       const fila2 = (n, p, r, q, bold) => { if (y > H - 16) { doc.addPage(); cabeza(false); y += 6; } const z = 8, tt = r + q;
         t(doc.splitTextToSize(n, 95)[0], M + 1, z, bold); t(p ? clp(p) : '—', 128, z, bold, 'right'); t(clp(Math.round(r)), 160, z, bold, 'right'); t(q ? clp(Math.round(q)) : '—', 192, z, bold, 'right');
-        t(clp(Math.round(tt)), 220, z, bold, 'right'); t(pr2(tt, p), 250, z, bold, 'right'); t(pr2(tt, contrato), W - M - 1, z, bold, 'right'); y += 5; };
+        t(clp(Math.round(tt)), 220, z, bold, 'right'); t(pr2(tt, p), W - M - 1, z, bold, 'right'); y += 5; };
       for (const x of rs) fila2(x.n, x.ppto, x.real, x.proy);
       doc.setDrawColor(120); doc.line(M, y - 3.6, W - M, y - 3.6);
       fila2('Total', rs.reduce((a, x) => a + x.ppto, 0), c.realTot, c.proyTot, true);
