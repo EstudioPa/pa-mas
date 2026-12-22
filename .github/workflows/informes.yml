@@ -7,6 +7,14 @@ on:
         description: 'Script de tools/ a correr'
         required: false
         default: 'informes.js'
+      asis:
+        description: 'Datos de asistencia (JSON)'
+        required: false
+        default: ''
+      aplicar:
+        description: '1 para escribir'
+        required: false
+        default: ''
       borrar:
         description: 'Ids a borrar, separados por coma (vacío = solo listar)'
         required: false
@@ -30,4 +38,6 @@ jobs:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
           BORRAR: ${{ github.event.inputs.borrar }}
           NODE_PATH: functions/node_modules
+          ASIS: ${{ github.event.inputs.asis }}
+          APLICAR: ${{ github.event.inputs.aplicar }}
         run: node "tools/${{ github.event.inputs.script || 'informes.js' }}"
