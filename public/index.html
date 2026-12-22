@@ -439,7 +439,7 @@ table.ahc{width:auto!important;border-collapse:separate;border-spacing:2px}table
 <div id="libro" class="list"></div>
 </section>
 <section id="vRep" class="hide">
-<div class="tools"><button id="bXlsx" class="btn alt sm">Descargar reporte en Excel</button><button id="bEpPdf" class="btn alt sm">Estado de pago en PDF</button></div>
+<div class="tools"><button id="bXlsx" class="btn alt sm">Descargar reporte en Excel</button><button id="bEpPdf" class="btn alt sm">Estado de pago en PDF</button><button id="bEpArq" class="btn alt sm">Estado de pago para el arquitecto (PDF)</button></div>
 <h2>Estado de pago</h2>
 <div class="rcard">
 <div class="two"><div class="f"><label for="epCorte">Fecha de corte</label><input id="epCorte" type="date"></div>
@@ -3010,6 +3010,73 @@ $('bXlsx').onclick = async () => {
     await downloads.save({ filename: 'Reporte ' + nom.replace(/[\\/:*?"<>|]/g,'') + ' ' + today() + '.xlsx', data: new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }) });
     $('msg').textContent = 'Reporte descargado.';
   } catch (err) { $('msg').textContent = 'No se pudo generar el Excel.'; console.warn(err); }
+};
+// Estado de pago «típico» para el arquitecto / mandante: valorizado según el presupuesto del contrato.
+// Sin datos internos (gastos reales, proyección, ganancias). Valor de cada partida = materiales + mano de obra del presupuesto.
+let epArqBlob = false;
+$('bEpArq').onclick = async () => {
+  if (!downloads && !epArqBlob) { $('msg').textContent = 'La descarga no está disponible aquí.'; return; }
+  if (!epArqBlob) $('msg').textContent = 'Preparando el estado de pago…';
+  try {
+    const J = await cargarJsPDF(), doc = new J({ unit: 'mm', format: 'a4', orientation: 'landscape' }), c = cruce(), nom = nombres()[obraId] || obraId, pr = proyectos[obraId] || {}, ob = obras[obraId] || {};
+    const M = 12, W = 297, H = 210; let y = M;
+    const t = (s, x, size, bold, al, col) => { doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setFontSize(size); doc.setTextColor(...(col || [20, 20, 20])); doc.text(String(s), x, y, al ? { align: al } : undefined); };
+    const pc = v => (Math.round(v * 10) / 10).toFixed(1).replace('.', ',') + ' %';
+    const val = f => (Number(f.base) || 0) + (Number(f.valorMO) || 0);
+    const filas = c.filas.filter(f => f.cat >= 'A' && f.cat <= 'I'), directo = filas.reduce((a, f) => a + val(f), 0);
+    const contrato = c.contrato || directo, gg = Math.max(0, contrato - directo);
+    const ejec = filas.reduce((a, f) => a + val(f) * Math.min(100, f.avance) / 100, 0), avDir = directo ? ejec / directo * 100 : 0;
+    const ggEj = gg * avDir / 100, ejTot = ejec + ggEj, avTot = contrato ? ejTot / contrato * 100 : 0;
+    let logo = null; try { const r = await fetch('logo-negro.jpg'); if (r.ok) logo = new Uint8Array(await r.arrayBuffer()); } catch (_) {}
+    const cabeza = (primera) => { y = M; if (logo) doc.addImage(logo, 'JPEG', M, y - 2, 52, 8.2);
+      t('ESTADO DE PAGO N° ' + (c.cfg.n || ''), W - M, 13, true, 'right'); y += 5; t(nom + ' · corte al ' + fdate(c.cfg.corte), W - M, 9, false, 'right', [90, 90, 90]); y += 8;
+      if (primera) { doc.setDrawColor(200); doc.line(M, y, W - M, y); y += 5;
+        const dato = (k, v, x) => { t(k, x, 7.5, false, null, [110, 110, 110]); y += 3.8; t(v, x, 9, true); y -= 3.8; };
+        dato('Obra', nom, M); dato('Ubicación', String(typeof ob.ubicacion === 'string' ? ob.ubicacion : '').split('·')[0].trim() || '—', 75); dato('Período', (c.cfg.desde ? fdate(c.cfg.desde) : 'inicio de obra') + ' al ' + fdate(c.cfg.corte), 140); dato('Monto del contrato (IVA incl.)', clp(contrato), 215);
+        y += 10; } };
+    const enc = () => { doc.setFillColor(242, 239, 233); doc.rect(M, y - 4, W - 2 * M, 9, 'F');
+      const h = (s, x, al) => t(s, x, 7, true, al, [60, 60, 60]);
+      h('Ítem', M + 1); h('Partida', M + 13); h('Valor contrato', 140, 'right'); h('% anterior', 160, 'right'); h('% período', 179, 'right'); h('% acumulado', 199, 'right');
+      h('Monto período', 225, 'right'); h('Monto acumulado', 252, 'right'); h('Saldo por ejecutar', W - M - 1, 'right'); y += 8; };
+    const linea = (cod, nm, v, ant, act, bold, col) => { const acu = ant + act, mP = v * act / 100, mA = v * acu / 100;
+      if (y > H - 16) { doc.addPage(); cabeza(false); enc(); }
+      const cc = col || (acu ? [25, 25, 25] : [140, 140, 140]), z = 8;
+      t(cod, M + 1, z, bold, null, cc); t(doc.splitTextToSize(nm, 92)[0], M + 13, z, bold, null, cc); t(v ? clp(v) : '—', 140, z, bold, 'right', cc);
+      t(pc(ant), 160, z, bold, 'right', cc); t(pc(act), 179, z, bold, 'right', cc); t(pc(acu), 199, z, bold, 'right', cc);
+      t(clp(Math.round(mP)), 225, z, bold, 'right', cc); t(clp(Math.round(mA)), 252, z, bold, 'right', cc); t(clp(Math.round(v - mA)), W - M - 1, z, bold, 'right', cc); y += 5; };
+    cabeza(true); t('1. Avance valorizado según presupuesto', M, 10.5, true); y += 6; enc();
+    const cats = [...new Set(filas.map(f => f.cat))].sort();
+    for (const k of cats) { const fs = filas.filter(f => f.cat === k), tv = fs.reduce((a, f) => a + val(f), 0), te = fs.reduce((a, f) => a + val(f) * Math.min(100, f.avance) / 100, 0);
+      if (y > H - 26) { doc.addPage(); cabeza(false); enc(); }
+      t(String(CATNAME[k] || k).toUpperCase(), M + 1, 8, true, null, [138, 108, 79]); y += 5;
+      for (const f of fs) linea(f.codigo, f.nombre, val(f), 0, Math.min(100, f.avance));
+      doc.setDrawColor(215); doc.line(M + 13, y - 3.6, W - M, y - 3.6); linea('', 'Subtotal ' + String(CATNAME[k] || k).replace(/^[A-K]\.\s*/, ''), tv, 0, tv ? te / tv * 100 : 0, true, [25, 25, 25]); y += 1.5; }
+    if (y > H - 30) { doc.addPage(); cabeza(false); enc(); }
+    doc.setDrawColor(120); doc.line(M, y - 3.6, W - M, y - 3.6); linea('', 'Costo directo', directo, 0, avDir, true, [25, 25, 25]);
+    if (gg) linea('', 'Gastos generales y honorarios (según contrato, en proporción al avance)', gg, 0, avDir);
+    doc.setFillColor(242, 239, 233); doc.rect(M, y - 4, W - 2 * M, 6.5, 'F'); linea('', 'TOTAL CONTRATO', contrato, 0, avTot, true, [25, 25, 25]); y += 6;
+    // 2. Resumen de pagos
+    if (y > H - 62) { doc.addPage(); cabeza(false); }
+    t('2. Resumen del estado de pago', M, 10.5, true); y += 7;
+    const fil = (a, b, bold, col) => { t(a, M + 2, 9, bold, null, col); t(b, 150, 9, bold, 'right', col); y += 5.6; };
+    fil('Monto del contrato (IVA incluido)', clp(contrato));
+    fil('Avance valorizado acumulado al ' + fdate(c.cfg.corte) + ' (' + pc(avTot) + ')', clp(Math.round(ejTot)));
+    fil('Pagado en estados de pago anteriores', clp(c.cobrado));
+    doc.setDrawColor(200); doc.line(M + 2, y - 3.8, 150, y - 3.8);
+    fil('Cobro de este estado de pago:', '', true);
+    fil('   Anticipo ' + String(c.cfg.ant || 0).replace('.', ',') + ' % del contrato' + (c.cfg.antTxt ? ' (' + c.cfg.antTxt + ')' : ''), clp(c.anticipo));
+    if (c.cfg.ext) fil('   Obras extraordinarias' + (c.cfg.extTxt ? ' (' + c.cfg.extTxt + ')' : ''), clp(c.cfg.ext));
+    doc.setDrawColor(138, 108, 79); doc.setLineWidth(0.5); doc.line(M + 2, y - 3.8, 150, y - 3.8); doc.setLineWidth(0.2);
+    fil('TOTAL A PAGAR EN ESTE ESTADO DE PAGO', clp(c.total), true);
+    fil('Total pagado con este estado de pago', clp(c.cobrado + c.total), false, [90, 90, 90]);
+    // firmas
+    const yf = Math.max(y + 6, H - 30); y = yf; doc.setDrawColor(120);
+    for (const [i, s] of ['Constructor · Estudio PA+', 'Inspección técnica / Arquitecto', 'Mandante'].entries()) { const x = M + 10 + i * 92; doc.line(x, y, x + 70, y); y += 4; t(s, x + 35, 8, false, 'center', [90, 90, 90]); y -= 4; }
+    const nP = doc.getNumberOfPages(); for (let i = 1; i <= nP; i++) { doc.setPage(i); doc.setFontSize(7); doc.setTextColor(140); doc.text('Valores con IVA incluido. Página ' + i + ' de ' + nP, W - M, H - 6, { align: 'right' }); }
+    if (epArqBlob) return doc.output('blob');
+    await downloads.save({ filename: 'Estado de pago N ' + (c.cfg.n || '') + ' ' + nom.replace(/[\\/:*?"<>|]/g,'') + ' (arquitecto).pdf', data: doc.output('blob') });
+    $('msg').textContent = 'Estado de pago descargado.';
+  } catch (err) { $('msg').textContent = 'No se pudo generar el estado de pago.'; console.warn(err); if (epArqBlob) throw err; }
 };
 let epSoloBlob = false;
 async function epPdfBlob(){ epSoloBlob = true; try { return await $('bEpPdf').onclick(); } finally { epSoloBlob = false; } }
