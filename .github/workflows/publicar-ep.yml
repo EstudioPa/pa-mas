@@ -1,0 +1,39 @@
+# Publica al cliente un estado de pago en PDF como informe de avance (lo usa Claude a pedido del Jefe).
+name: Publicar estado de pago al cliente
+on:
+  workflow_dispatch:
+    inputs:
+      pdf: { description: 'PDF en base64', required: true }
+      obra: { description: 'Id de la obra', required: true }
+      titulo: { description: 'Título', required: true }
+      texto: { description: 'Texto para el cliente', required: true }
+      avance: { description: 'Avance general (%)', required: true }
+      epn: { description: 'N° del estado de pago', required: true }
+      monto: { description: 'Monto a cobrar', required: true }
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci || npm install
+        working-directory: functions
+      - name: Clave de Firebase
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+      - name: Publicar
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+          NODE_PATH: functions/node_modules
+          PDF_B64: ${{ github.event.inputs.pdf }}
+          OBRA: ${{ github.event.inputs.obra }}
+          TITULO: ${{ github.event.inputs.titulo }}
+          TEXTO: ${{ github.event.inputs.texto }}
+          AVANCE: ${{ github.event.inputs.avance }}
+          EPN: ${{ github.event.inputs.epn }}
+          MONTO: ${{ github.event.inputs.monto }}
+          SEMANA: '4'
+        run: node tools/publicar-ep.js
