@@ -2616,7 +2616,7 @@ $('frmSM').onsubmit = async e => {
 // ---------- Reportes ----------
 let epDocs = {};
 // valores del estado de pago N° 2 aprobado (borrador del 18-12), por si no hay nada guardado
-const EP_BASE = { 'casa-montero': { corte: '2027-01-01', n: '2', ant: 10, antTxt: 'Anticipo para cubrir enero', ext: 720000, extTxt: 'Retiro de material del terreno', meta: 98.5, proy: { 'A-1': 70, 'A.1': 70, 'A-2': 93, 'A.2': 93 }, conProy: true } };
+const EP_BASE = { 'casa-montero': { corte: '2027-01-01', n: '2', ant: 10, antTxt: 'Anticipo para cubrir enero', ext: 720000, extTxt: 'Retiro de material del terreno', meta: 98.5, proy: { 'A.1': 70, 'A.2': 95 }, conProy: true } };
 function epRaw(){ let c = null; if (epDocs[obraId]) c = epDocs[obraId]; if (!c) { try { c = JSON.parse(localStorage.getItem('ep-' + obraId) || 'null'); } catch(_) {} } c = Object.assign({}, c || {}); const base = EP_BASE[obraId]; if (base) { for (const k of Object.keys(base)) { const v = c[k]; if (v == null || v === '' || v === 0 || v === '0' || (k === 'proy' && !Object.keys(v || {}).length)) c[k] = JSON.parse(JSON.stringify(base[k])); } } return c; }
 function epSave(raw){ epDocs[obraId] = raw; try { localStorage.setItem('ep-' + obraId, JSON.stringify(raw)); } catch(_) {} try { db.collection('estadosPago').doc(obraId).set(Object.assign({}, raw, { actualizado: new Date().toISOString() })).catch(() => {}); } catch(_) {} }
 function epCfg(){
