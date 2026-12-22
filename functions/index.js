@@ -15,7 +15,7 @@ const hoySantiago = () => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year:
 
 async function enviar(tokens, title, body){
   const t = [...new Set(tokens.filter(Boolean))]; if (!t.length) return;
-  const r = await getMessaging().sendEachForMulticast({ tokens: t, notification: { title, body }, webpush: { fcmOptions: { link: '/' }, notification: { icon: '/icons/icon-192-v3.png' } } });
+  const r = await getMessaging().sendEachForMulticast({ tokens: t, notification: { title, body }, webpush: { fcmOptions: { link: '/' }, notification: { icon: '/icons/icon-192-v4.png' } } });
   // Borra direcciones de avisos que ya no sirven (app desinstalada, etc.).
   const malos = []; r.responses.forEach((x, i) => { if (!x.success && /registration-token-not-registered|invalid-argument/.test((x.error && x.error.code) || '')) malos.push(t[i]); });
   if (malos.length) { const s = await db.collection('avisos').where('token', 'in', malos.slice(0, 30)).get(); await Promise.all(s.docs.map(d => d.ref.delete())); }
