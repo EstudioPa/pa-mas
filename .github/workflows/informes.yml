@@ -3,6 +3,10 @@ name: Informes al cliente
 on:
   workflow_dispatch:
     inputs:
+      script:
+        description: 'Script de tools/ a correr'
+        required: false
+        default: 'informes.js'
       borrar:
         description: 'Ids a borrar, separados por coma (vacío = solo listar)'
         required: false
@@ -26,4 +30,4 @@ jobs:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
           BORRAR: ${{ github.event.inputs.borrar }}
           NODE_PATH: functions/node_modules
-        run: node tools/informes.js
+        run: node "tools/${{ github.event.inputs.script || 'informes.js' }}"
