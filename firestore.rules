@@ -17,13 +17,19 @@ service cloud.firestore {
     match /{document=**} { allow read, write: if jefe(); }
 
     match /proyectos/{id}    { allow read: if autorizado(); allow write: if jefe(); }
-    match /planos/{id}       { allow read: if autorizado(); allow write: if jefe(); }
-    match /libro/{id}        { allow read: if autorizado(); allow write: if jefe(); }
-    match /informes/{id}     { allow read: if autorizado(); allow write: if jefe(); }
-    match /pendientes/{id}   { allow read: if autorizado(); allow write: if jefe(); }
-    match /asignaciones/{id} { allow read: if autorizado(); allow write: if jefe(); }
-    match /tareas/{id}       { allow read, write: if autorizado(); }
-    match /pedidos/{id}      { allow read, write: if autorizado(); }
+    // Privacidad entre obras: un celular solo ve lo de sus obras (dispositivos/{uid}.obras, o sus asignaciones si es maestro).
+    function asigPath() { return /databases/$(database)/documents/asignaciones/$(request.auth.uid); }
+    function deMiObra(obra) {
+      return jefe() || (autorizado() && (obra in get(dispPath()).data.get('obras', [])
+        || (exists(asigPath()) && obra in get(asigPath()).data.get('obras', []))));
+    }
+    match /planos/{id}       { allow read: if deMiObra(resource.data.obra); allow write: if jefe(); }
+    match /libro/{id}        { allow read: if deMiObra(resource.data.obra); allow write: if jefe(); }
+    match /informes/{id}     { allow read: if deMiObra(resource.data.obra); allow write: if jefe(); }
+    match /pendientes/{id}   { allow read: if deMiObra(resource.data.obra); allow write: if jefe(); }
+    match /asignaciones/{id} { allow read: if jefe() || (yo(id) && autorizado()); allow write: if jefe(); }
+    match /tareas/{id}       { allow read, update, delete: if deMiObra(resource.data.obra); allow create: if deMiObra(request.resource.data.obra); }
+    match /pedidos/{id}      { allow read, update, delete: if deMiObra(resource.data.obra); allow create: if deMiObra(request.resource.data.obra); }
     // Comunicados del Jefe a los maestros: todos los autorizados leen; solo el Jefe escribe (catch-all).
     match /comunicados/{id}  { allow read: if autorizado(); }
     // Agenda: los maestros solo leen lo marcado «Jefes y maestros».
@@ -57,7 +63,12 @@ service cloud.firestore {
       allow read: if yo(uid) || jefe();
       allow write: if jefe();
       // create: primer QR; update: volver a entrar con un QR nuevo después de que el Jefe quitó el acceso.
-      allow create, update: if yo(uid)
+      // obras: el celular no puede darse obras a sí mismo (solo el Jefe las pone).
+      allow create: if qrValido(uid) && request.resource.data.get('obras', []) == [];
+      allow update: if qrValido(uid) && request.resource.data.get('obras', []) == resource.data.get('obras', []);
+    }
+    function qrValido(uid) {
+      return yo(uid)
         && request.resource.data.activo == true
         && request.resource.data.inv is string
         && invValida(request.resource.data.inv, uid)

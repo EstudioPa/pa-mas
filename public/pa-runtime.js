@@ -59,7 +59,7 @@
     quitarEscucha = fs.doc('dispositivos/' + u.uid).onSnapshot(s => {
       const d = s.exists ? s.data() : null;
       if (d && d.activo) {
-        PA.rol = d.rol || 'maestro'; PA.maestroId = d.maestroId || null;
+        PA.rol = d.rol || 'maestro'; PA.maestroId = d.maestroId || null; PA.obras = Array.isArray(d.obras) ? d.obras : [];
         if (gate) { // recién autorizado: esperar sus obras y abrir limpio
           pantalla('<h1>¡Listo!</h1><p>Este celular quedó autorizado. Entrando a PA+…</p>');
           const fin = () => location.reload();
@@ -129,7 +129,7 @@
     try {
       const inv = await fs.doc('invitaciones/' + tok).get(); if (!inv.exists) throw new Error('no');
       const d = inv.data(); const b = fs.batch(), uid = auth.currentUser.uid;
-      b.set(fs.doc('dispositivos/' + uid), { activo: true, rol: d.rol || 'maestro', maestroId: d.maestroId || null, nombre: d.nombre || '', inv: tok, desde: new Date().toISOString(), equipo: navigator.userAgent.slice(0, 160) });
+      b.set(fs.doc('dispositivos/' + uid), { activo: true, rol: d.rol || 'maestro', maestroId: d.maestroId || null, nombre: d.nombre || '', inv: tok, desde: new Date().toISOString(), equipo: navigator.userAgent.slice(0, 160) }, { merge: true });
       b.update(fs.doc('invitaciones/' + tok), { usadoPor: uid, usadoEn: new Date().toISOString() });
       await b.commit(); await guardarPerfil(d.nombre || '');
     } catch (_) { pantalla('<h1>Código vencido</h1><p>Ese código ya se usó o venció (dura 15 minutos). Pídele al Jefe uno nuevo.</p><button id="paQr">Escanear de nuevo</button>'); gate.querySelector('#paQr').onclick = escanear; }

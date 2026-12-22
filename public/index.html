@@ -1537,7 +1537,7 @@ async function cargarPerfiles(){
 $('libCli').onclick = async e => {
   const b = e.target.closest('[data-aprobar]'); if (!b || !db) return;
   const p = proyectos[obraId] || {}; const ids = Array.from(new Set([...(p.clienteIds||[]), b.dataset.aprobar]));
-  try { await db.doc('proyectos/' + obraId).set(Object.assign({}, p, { clienteIds: ids })); if (window.PA && PA.autorizarSolicitud) await PA.autorizarSolicitud(b.dataset.aprobar, { rol: 'cliente' }); $('msg').textContent = 'Cliente aprobado. Ya puede ver y firmar el libro.'; }
+  try { await db.doc('proyectos/' + obraId).set(Object.assign({}, p, { clienteIds: ids })); if (window.PA && PA.autorizarSolicitud) await PA.autorizarSolicitud(b.dataset.aprobar, { rol: 'cliente', obras: firebase.firestore.FieldValue.arrayUnion(obraId) }); $('msg').textContent = 'Cliente aprobado. Ya puede ver y firmar el libro.'; }
   catch(_) { $('msg').textContent = 'No se pudo aprobar.'; }
 };
 $('libro').onclick = e => {
@@ -1917,6 +1917,20 @@ $('frmCD').onsubmit = async e => {
 // ---------- Asistencia en el inicio (solo jefe) ----------
 let hAsisF = '', hAsisSig = '';
 function avisosPendientes(){ if (!window.PA || !PA.estadoAvisos) return false; const e = PA.estadoAvisos(); return e === 'default' || (e === 'granted' && !(PA.avisosRegistrados && PA.avisosRegistrados())); }
+// Privacidad entre obras (22-12): el Jefe ve todo; un celular (maestro/cliente) solo pide lo de sus obras (las reglas lo exigen).
+let subsObra = [], obrasKey = null;
+function obrasMias(){ if (dueno) return null; const o = new Set(misObras()); for (const k in proyectos) if ((proyectos[k].clienteIds || []).includes(myId)) o.add(k); ((window.PA && PA.obras) || []).forEach(k => o.add(k)); return [...o].sort().slice(0, 30); }
+function subPorObra(){ if (!db) return; const obs = obrasMias(), key = obs ? obs.join('|') : '*'; if (key === obrasKey) return; obrasKey = key;
+  subsObra.forEach(u => { try { u(); } catch (_) {} }); subsObra = [];
+  if (obs && !obs.length) { libroAll = []; informes = []; pendientes = []; tareasAll = []; docsAll = []; pedidosAll = []; libroLoaded = informesLoaded = pendLoaded = tareasLoaded = docsLoaded = pedidosLoaded = true; render(); return; }
+  const qo = col => obs ? db.collection(col).where('obra', 'in', obs) : db.collection(col);
+    subsObra.push(qo('libro').onSnapshot({ includeMetadataChanges: true }, s => { libroAll = s.docs.map(d => Object.assign({ id: d.id }, d.data())); if (!s.metadata.fromCache) libroLoaded = true; render(); calcHuellas(); }, () => { libroLoaded = true; render(); }));
+    subsObra.push(qo('informes').onSnapshot({ includeMetadataChanges: true }, s => { informes = s.docs.map(d => Object.assign({ id: d.id }, d.data())); if (!s.metadata.fromCache) informesLoaded = true; render(); }, () => { informesLoaded = true; render(); }));
+    subsObra.push(qo('pendientes').onSnapshot({ includeMetadataChanges: true }, s => { pendientes = s.docs.map(d => Object.assign({ id: d.id }, d.data())); if (!s.metadata.fromCache) pendLoaded = true; render(); }, () => { pendLoaded = true; render(); }));
+    subsObra.push(qo('tareas').onSnapshot({ includeMetadataChanges: true }, s => { tareasAll = s.docs.map(d => Object.assign({ id: d.id }, d.data())); if (!s.metadata.fromCache) tareasLoaded = true; render(); }, () => { tareasLoaded = true; render(); }));
+    subsObra.push(qo('planos').onSnapshot({ includeMetadataChanges: true }, s => { docsAll = s.docs.map(d => Object.assign({ id: d.id }, d.data())); if (!s.metadata.fromCache) docsLoaded = true; render(); }, () => { docsLoaded = true; render(); }));
+    subsObra.push(qo('pedidos').onSnapshot({ includeMetadataChanges: true }, s => { pedidosAll = s.docs.map(d => Object.assign({ id: d.id }, d.data())); if (!s.metadata.fromCache) pedidosLoaded = true; render(); }, () => { pedidosLoaded = true; render(); }));
+}
 let avisoRes = '', comunicados = [], agenda = [];
 // Agenda: reuniones, llegadas de material, etc. Avisos: el día antes 18:00 y la mañana del día 8:00 (función avisoAgenda).
 // Lee frases como «reunión con el cliente de Montero el jueves a las 10 y media» → { titulo, fecha, hora }.
@@ -2049,7 +2063,7 @@ function renderHome(){
     setHTML($('hNav'), [['obras', 'Obras', ks.length + (ks.length === 1 ? ' en marcha' : ' en marcha')], ['maestros', 'Maestros', actM.length ? fueH + ' de ' + actM.length + ' fueron hoy' : 'Agregar maestros'], ['factura', 'Subir factura', 'Foto o archivo'], ['oficina', 'Gastos de oficina', 'Sueldos, contador, oficina'], ['agenda', 'Agenda', agProxTxt()], ['comunicados', 'Comunicados', 'Aviso a los maestros'], ['caja', 'Finanzas', 'Caja del estudio: nuestra, obras, invertida'], ['contador', 'Contador', 'Reporte del mes y documentos'], ['terminadas', 'Obras terminadas', termK.length + ' en el historial'], ].filter(x => (x[0] !== 'terminadas' || termK.length)).map(([k, t, sub], i) => `<button type="button" class="hnv" style="--i:${i}" data-hn="${k}"><b>${esc(t)}</b><span>${esc(sub)}</span></button>`).join('')); }
   else if ($('hNav').innerHTML) $('hNav').innerHTML = '';
   const avA = esSocio ? avisosAvance() : [], sinF = esSocio ? sinFirmar9() : [];
-  setHTML($('hAvisos'), (esSocio ? agHtml(false) + pedHoyHtml() : '') + (avisosPendientes() || avisoRes ? '<div class="aviso" style="margin:0 0 12px"><span>🔔 ' + (avisoRes ? esc(avisoRes) : 'Activa los avisos en este teléfono para saber de pedidos de material y quién no ha marcado a las 9.') + '</span>' + (avisosPendientes() ? '<button data-avact="1">Activar avisos</button>' : '') + '</div>' : '') + (sinF.length ? `<div class="aviso" style="margin:0 0 12px;background:#fbe3dc;border-color:#e08a7a"><span>⏰ <b>Son más de las 9 y ${sinF.length === 1 ? 'no ha marcado' : 'no han marcado'}:</b> ${sinF.map(m => esc(m.nombre)).join(', ')}.</span><button data-avsin="1">Ver asistencia</button></div>` : '') + avA.map(x => `<div class="aviso" style="margin:0 0 12px"><span><b>${esc(x.nom)}:</b> ${x.nunca ? 'todavía no subes un estado de avance' : 'hace ' + x.dias + ' días que no subes un estado de avance'}. Toca para subirlo.</span><button data-avinf="${esc(x.k)}">Subir avance</button></div>`).join(''));
+  setHTML($('hAvisos'), (esSocio ? agHtml(false) + pedHoyHtml() : '') + (esSocio && (avisosPendientes() || avisoRes) ? '<div class="aviso" style="margin:0 0 12px"><span>🔔 ' + (avisoRes ? esc(avisoRes) : 'Activa los avisos en este teléfono para saber de pedidos de material y quién no ha marcado a las 9.') + '</span>' + (avisosPendientes() ? '<button data-avact="1">Activar avisos</button>' : '') + '</div>' : '') + (sinF.length ? `<div class="aviso" style="margin:0 0 12px;background:#fbe3dc;border-color:#e08a7a"><span>⏰ <b>Son más de las 9 y ${sinF.length === 1 ? 'no ha marcado' : 'no han marcado'}:</b> ${sinF.map(m => esc(m.nombre)).join(', ')}.</span><button data-avsin="1">Ver asistencia</button></div>` : '') + avA.map(x => `<div class="aviso" style="margin:0 0 12px"><span><b>${esc(x.nom)}:</b> ${x.nunca ? 'todavía no subes un estado de avance' : 'hace ' + x.dias + ' días que no subes un estado de avance'}. Toca para subirlo.</span><button data-avinf="${esc(x.k)}">Subir avance</button></div>`).join(''));
   const sig = JSON.stringify([rol, datos, term, asignLoaded, solMia, ofL.length, ofTotA, today(), honMesOn, honDocs]); if (sig === homeSig) return; homeSig = sig;
   const hora = new Date().getHours();
   $('hTit').innerHTML = '¿A qué <em>obra</em> vamos hoy?'; pintaHoy();
@@ -2676,7 +2690,7 @@ async function marcarManual(fecha, obra, maestroId, modo){
     return true;
   } catch (err) { toastDeshacer('No se pudo guardar la asistencia.'); console.warn(err); return false; }
 }
-async function guardarAsign(uid, datos){ if (!uid) return; if (datos) await db.doc('asignaciones/' + uid).set(datos); else await db.doc('asignaciones/' + uid).delete(); if (window.PA && PA.autorizarSolicitud) { if (datos) await PA.autorizarSolicitud(uid, { rol: 'maestro', maestroId: datos.maestro || null, nombre: datos.nombre || '' }); else await PA.quitarAcceso(uid); } }
+async function guardarAsign(uid, datos){ if (!uid) return; if (datos) await db.doc('asignaciones/' + uid).set(datos); else await db.doc('asignaciones/' + uid).delete(); if (window.PA && PA.autorizarSolicitud) { if (datos) await PA.autorizarSolicitud(uid, { rol: 'maestro', maestroId: datos.maestro || null, nombre: datos.nombre || '', obras: datos.obras || [] }); else await PA.quitarAcceso(uid); } }
 let qrStop = null;
 $('dlgM').addEventListener('close', () => { if (qrStop) { qrStop(); qrStop = null; } });
 $('mQrB').onclick = async () => {
@@ -3036,30 +3050,44 @@ $('bEpArq').onclick = async () => {
         y += 10; } };
     const enc = () => { doc.setFillColor(242, 239, 233); doc.rect(M, y - 4, W - 2 * M, 9, 'F');
       const h = (s, x, al) => t(s, x, 7, true, al, [60, 60, 60]);
-      h('Ítem', M + 1); h('Partida', M + 13); h('Valor contrato', 140, 'right'); h('% anterior', 160, 'right'); h('% período', 179, 'right'); h('% acumulado', 199, 'right');
-      h('Monto período', 225, 'right'); h('Monto acumulado', 252, 'right'); h('Saldo por ejecutar', W - M - 1, 'right'); y += 8; };
-    const linea = (cod, nm, v, ant, act, bold, col) => { const acu = ant + act, mP = v * act / 100, mA = v * acu / 100;
+      h('Ítem', M + 1); h('Partida', M + 13); h('Materiales', 113, 'right'); h('Mano de obra', 135, 'right'); h('Valor total', 158, 'right'); h('% anterior', 174, 'right'); h('% período', 190, 'right'); h('% acum.', 205, 'right');
+      h('Monto período', 230, 'right'); h('Monto acumulado', 256, 'right'); h('Saldo', W - M - 1, 'right'); y += 8; };
+    const linea = (cod, nm, v, ant, act, bold, col, mm) => { const acu = ant + act, mP = v * act / 100, mA = v * acu / 100;
       if (y > H - 16) { doc.addPage(); cabeza(false); enc(); }
       const cc = col || (acu ? [25, 25, 25] : [140, 140, 140]), z = 8;
-      t(cod, M + 1, z, bold, null, cc); t(doc.splitTextToSize(nm, 92)[0], M + 13, z, bold, null, cc); t(v ? clp(v) : '—', 140, z, bold, 'right', cc);
-      t(pc(ant), 160, z, bold, 'right', cc); t(pc(act), 179, z, bold, 'right', cc); t(pc(acu), 199, z, bold, 'right', cc);
-      t(clp(Math.round(mP)), 225, z, bold, 'right', cc); t(clp(Math.round(mA)), 252, z, bold, 'right', cc); t(clp(Math.round(v - mA)), W - M - 1, z, bold, 'right', cc); y += 5; };
+      t(cod, M + 1, z, bold, null, cc); t(doc.splitTextToSize(nm, mm ? 66 : 120)[0], M + 13, z, bold, null, cc); if (mm) { t(mm[0] ? clp(mm[0]) : '—', 113, z, bold, 'right', cc); t(mm[1] ? clp(mm[1]) : '—', 135, z, bold, 'right', cc); } t(v ? clp(v) : '—', 158, z, bold, 'right', cc);
+      t(pc(ant), 174, z, bold, 'right', cc); t(pc(act), 190, z, bold, 'right', cc); t(pc(acu), 205, z, bold, 'right', cc);
+      t(clp(Math.round(mP)), 230, z, bold, 'right', cc); t(clp(Math.round(mA)), 256, z, bold, 'right', cc); t(clp(Math.round(v - mA)), W - M - 1, z, bold, 'right', cc); y += 5; };
     cabeza(true); t('1. Avance valorizado según presupuesto', M, 10.5, true); y += 6; enc();
     // Solo partidas con avance (pedido 22-12); el subtotal de la categoría y el costo directo siguen siendo los del presupuesto completo.
     const cats = [...new Set(filas.filter(f => f.avance > 0).map(f => f.cat))].sort();
     for (const k of cats) { const fs = filas.filter(f => f.cat === k), tv = fs.reduce((a, f) => a + val(f), 0), te = fs.reduce((a, f) => a + val(f) * Math.min(100, f.avance) / 100, 0);
       if (y > H - 26) { doc.addPage(); cabeza(false); enc(); }
       t(String(CATNAME[k] || k).toUpperCase(), M + 1, 8, true, null, [138, 108, 79]); y += 5;
-      for (const f of fs.filter(f => f.avance > 0)) linea(f.codigo, f.nombre, val(f), 0, Math.min(100, f.avance));
-      doc.setDrawColor(215); doc.line(M + 13, y - 3.6, W - M, y - 3.6); linea('', 'Total categoría ' + String(CATNAME[k] || k).replace(/^[A-K]\.\s*/, '') + ' (todas sus partidas)', tv, 0, tv ? te / tv * 100 : 0, true, [25, 25, 25]); y += 1.5; }
+      for (const f of fs.filter(f => f.avance > 0)) linea(f.codigo, f.nombre, val(f), 0, Math.min(100, f.avance), false, null, [f.base, f.valorMO]);
+      doc.setDrawColor(215); doc.line(M + 13, y - 3.6, W - M, y - 3.6); linea('', 'Total ' + String(CATNAME[k] || k).replace(/^[A-K]\.\s*/, '').toLowerCase() + ' (toda la categoría)', tv, 0, tv ? te / tv * 100 : 0, true, [25, 25, 25], [fs.reduce((a, f) => a + f.base, 0), fs.reduce((a, f) => a + f.valorMO, 0)]); y += 1.5; }
     if (y > H - 30) { doc.addPage(); cabeza(false); enc(); }
-    doc.setDrawColor(120); doc.line(M, y - 3.6, W - M, y - 3.6); linea('', 'Costo directo (todas las partidas del presupuesto)', directo, 0, avDir, true, [25, 25, 25]);
+    doc.setDrawColor(120); doc.line(M, y - 3.6, W - M, y - 3.6); linea('', 'Costo directo (todas las partidas)', directo, 0, avDir, true, [25, 25, 25], [filas.reduce((a, f) => a + f.base, 0), filas.reduce((a, f) => a + f.valorMO, 0)]);
     if (gg) linea('', 'Gastos generales y honorarios (según contrato, en proporción al avance)', gg, 0, avDir);
     doc.setFillColor(242, 239, 233); doc.rect(M, y - 4, W - 2 * M, 6.5, 'F'); linea('', 'TOTAL CONTRATO', contrato, 0, avTot, true, [25, 25, 25]); y += 6;
     t('Se muestran solo las partidas con avance; las demás están en 0 % y se incluyen en los totales.', M + 1, 7.5, false, null, [120, 120, 120]); y += 6;
-    // 2. Resumen de pagos
+    // 2. Gasto real y proyección por ítem (pedido 22-12: mano de obra, real gastado y proyección)
+    { const hoyTxt = fdate(today()).slice(0, 5), rs = c.rend.filter(x => x.real || x.proy || x.ppto), pr2 = (v, tt) => tt ? pc(v / tt * 100) : '—';
+      if (y > H - 40) { doc.addPage(); cabeza(false); y += 6; }
+      t('2. Gasto real y proyección por ítem', M, 10.5, true); y += 6;
+      doc.setFillColor(242, 239, 233); doc.rect(M, y - 4, W - 2 * M, 9, 'F');
+      const h = (s, x, al) => t(s, x, 7, true, al, [60, 60, 60]);
+      h('Ítem', M + 1); h('Presupuesto', 128, 'right'); h('Gastado real al ' + hoyTxt, 160, 'right'); h('Proyectado al ' + fdate(c.cfg.corte).slice(0, 5), 192, 'right'); h('Total', 220, 'right'); h('% de su presupuesto', 250, 'right'); h('% del contrato', W - M - 1, 'right'); y += 8;
+      const fila2 = (n, p, r, q, bold) => { if (y > H - 16) { doc.addPage(); cabeza(false); y += 6; } const z = 8, tt = r + q;
+        t(doc.splitTextToSize(n, 95)[0], M + 1, z, bold); t(p ? clp(p) : '—', 128, z, bold, 'right'); t(clp(Math.round(r)), 160, z, bold, 'right'); t(q ? clp(Math.round(q)) : '—', 192, z, bold, 'right');
+        t(clp(Math.round(tt)), 220, z, bold, 'right'); t(pr2(tt, p), 250, z, bold, 'right'); t(pr2(tt, contrato), W - M - 1, z, bold, 'right'); y += 5; };
+      for (const x of rs) fila2(x.n, x.ppto, x.real, x.proy);
+      doc.setDrawColor(120); doc.line(M, y - 3.6, W - M, y - 3.6);
+      fila2('Total', rs.reduce((a, x) => a + x.ppto, 0), c.realTot, c.proyTot, true);
+      t('Gastado real: facturas y pagos de mano de obra cargados al ' + fdate(today()) + '. Proyectado: gasto programado según la carta Gantt hasta el ' + fdate(c.cfg.corte) + '.', M + 1, 7.5, false, null, [120, 120, 120]); y += 8; }
+    // 3. Resumen de pagos
     if (y > H - 62) { doc.addPage(); cabeza(false); y += 6; }
-    t('2. Resumen del estado de pago', M, 10.5, true); y += 7;
+    t('3. Resumen del estado de pago', M, 10.5, true); y += 7;
     const fil = (a, b, bold, col) => { t(a, M + 2, 9, bold, null, col); t(b, 150, 9, bold, 'right', col); y += 5.6; };
     fil('Monto del contrato (IVA incluido)', clp(contrato));
     fil('Avance valorizado acumulado al ' + fdate(c.cfg.corte) + ' (' + pc(avTot) + ')', clp(Math.round(ejTot)));
@@ -3234,25 +3262,20 @@ render();
   $('nav').classList.remove('hide');
   if (dueno) db.collection('observaciones').onSnapshot(s => { obsTodas = {}; s.docs.forEach(d => { obsTodas[d.id] = d.data().items || []; }); cargarPerfiles(); render(); }, () => {});
   else if (myId) db.doc('observaciones/' + myId).onSnapshot(d => { obsTodas = d.exists ? { [myId]: d.data().items || [] } : {}; render(); }, () => {});
-  db.collection('proyectos').onSnapshot(s => { proyectos = {}; s.docs.forEach(d => { proyectos[d.id] = d.data(); }); aplicarRol(); setObras(); render(); cargarPerfiles(); }, () => {});
-  db.collection('libro').onSnapshot({ includeMetadataChanges: true }, s => { libroAll = s.docs.map(d => Object.assign({ id: d.id }, d.data())); if (!s.metadata.fromCache) libroLoaded = true; render(); calcHuellas(); }, () => { libroLoaded = true; render(); });
-  db.collection('informes').onSnapshot({ includeMetadataChanges: true }, s => { informes = s.docs.map(d => Object.assign({ id: d.id }, d.data())); if (!s.metadata.fromCache) informesLoaded = true; render(); }, () => { informesLoaded = true; render(); });
-  db.collection('pendientes').onSnapshot({ includeMetadataChanges: true }, s => { pendientes = s.docs.map(d => Object.assign({ id: d.id }, d.data())); if (!s.metadata.fromCache) pendLoaded = true; render(); }, () => { pendLoaded = true; render(); });
+  db.collection('proyectos').onSnapshot(s => { proyectos = {}; s.docs.forEach(d => { proyectos[d.id] = d.data(); }); subPorObra(); aplicarRol(); setObras(); render(); cargarPerfiles(); }, () => {});
+  subPorObra();
   if (dueno) db.collection('entregas').onSnapshot(s => { entregas = {}; s.docs.forEach(d => { entregas[d.id] = d.data(); }); render(); }, () => {});
   else if (myId) db.doc('entregas/' + myId).onSnapshot(d => { entregas = d.exists ? { [myId]: d.data() } : {}; render(); }, () => {});
   db.collection('firmas').onSnapshot(s => { firmas = {}; s.docs.forEach(d => { firmas[d.id] = d.data(); }); render(); }, () => {});
   if (dueno) db.collection('solicitudes').onSnapshot(s => { solicitudes = s.docs.map(d => Object.assign({ id: d.id }, d.data())); render(); cargarPerfiles(); }, () => {});
-  db.collection('asignaciones').onSnapshot({ includeMetadataChanges: true }, s => { asignaciones = {}; s.docs.forEach(d => { asignaciones[d.id] = d.data(); }); if (!s.metadata.fromCache) asignLoaded = true; homeSig = ''; if (rol === 'maestro' && !dueno && misObras().length && homeOn) { homeOn = false; if (!misObras().includes(obraId)) obraId = misObras()[0]; setObras(); tab('mh'); } setObras(); render(); }, () => { asignLoaded = true; render(); });
+  (dueno ? db.collection('asignaciones') : db.collection('asignaciones').where(firebase.firestore.FieldPath.documentId(), '==', myId || '-')).onSnapshot({ includeMetadataChanges: true }, s => { asignaciones = {}; s.docs.forEach(d => { asignaciones[d.id] = d.data(); }); if (!s.metadata.fromCache) asignLoaded = true; subPorObra(); homeSig = ''; if (rol === 'maestro' && !dueno && misObras().length && homeOn) { homeOn = false; if (!misObras().includes(obraId)) obraId = misObras()[0]; setObras(); tab('mh'); } setObras(); render(); }, () => { asignLoaded = true; render(); });
   if (!dueno && myId) db.doc('fichas/' + myId).onSnapshot(d => { miFicha = d.exists ? d.data() : null; renderFicha(); }, () => {});
   if (!dueno && myId) { db.doc('contadorData/' + myId).onSnapshot(d => { contPaq = d.exists ? d.data() : null; aplicarRol(); if (rol === 'contador') renderCont(); }, () => {}); db.doc('contadorEnvios/' + myId).onSnapshot(d => { misEnvios = d.exists ? (d.data().docs || []) : []; if (rol === 'contador') renderCont(); }, () => {}); }
   if (dueno) { db.collection('contadorEnvios').onSnapshot(s => { enviosTodos = {}; s.docs.forEach(d => { enviosTodos[d.id] = d.data().docs || []; }); renderMae(); syncCont(); }, () => {}); db.doc('config/contadores').onSnapshot(d => { contIds = d.exists ? (d.data().ids || []) : []; contVer = d.exists ? d.data().version || 0 : 0; renderMae(); syncCont(); }, () => {}); }
   if (!dueno && myId) { db.collection('asistencia/' + myId + '/dias').onSnapshot(s => { miAsis = s.docs.map(d => Object.assign({ id: d.id }, d.data())); render(); }, () => {}); db.doc('solicitudes/' + myId).get().then(d => { solMia = d.exists; homeSig = ''; render(); }).catch(() => {}); }
   if (dueno) { db.collection('maestros').onSnapshot(s => { maestrosAll = s.docs.map(d => Object.assign({ id: d.id }, d.data())); subAsis(); render(); }, () => {}); db.collection('asistenciaManual').onSnapshot(s => { asisManual = s.docs.map(d => Object.assign({ id: d.id }, d.data())); render(); }, () => {}); }
-  db.collection('tareas').onSnapshot({ includeMetadataChanges: true }, s => { tareasAll = s.docs.map(d => Object.assign({ id: d.id }, d.data())); if (!s.metadata.fromCache) tareasLoaded = true; render(); }, () => { tareasLoaded = true; render(); });
-  db.collection('planos').onSnapshot({ includeMetadataChanges: true }, s => { docsAll = s.docs.map(d => Object.assign({ id: d.id }, d.data())); if (!s.metadata.fromCache) docsLoaded = true; render(); }, () => { docsLoaded = true; render(); });
   (window.PA && PA.rol === 'jefe' ? db.collection('agenda') : db.collection('agenda').where('para', '==', 'todos')).onSnapshot(s => { agenda = s.docs.map(d => Object.assign({ id: d.id }, d.data())); homeSig = ''; try { renderHome(); renderMh(); if ($('dlgAg').open) pintaAgLista(); } catch (_) {} }, () => {});
   db.collection('comunicados').orderBy('creadoEn', 'desc').limit(30).onSnapshot(s => { comunicados = s.docs.map(d => Object.assign({ id: d.id }, d.data())); try { renderMh(); if ($('dlgCom').open) pintaComLista(); } catch (_) {} }, () => {});
-  db.collection('pedidos').onSnapshot({ includeMetadataChanges: true }, s => { pedidosAll = s.docs.map(d => Object.assign({ id: d.id }, d.data())); if (!s.metadata.fromCache) pedidosLoaded = true; render(); }, () => { pedidosLoaded = true; render(); });
   if (!dueno) { loaded = true; render(); return; }
   const timer = setTimeout(() => { if (!loaded) $('msg').textContent = 'Los datos están tardando en llegar…'; }, 10000);
   db.collection('partidas').onSnapshot(s => { partidasAll = {}; s.docs.forEach(d => { partidasAll[d.id] = d.data(); }); render(); }, () => {});
