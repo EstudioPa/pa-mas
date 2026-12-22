@@ -1376,7 +1376,7 @@ async function verDoc(d){
   if (esImg) { const im = new Image(); im.alt = d.titulo || ''; im.src = url; im.style.width = '100%'; $('vBody').innerHTML = ''; $('vBody').appendChild(im); vDoc = { img: im }; return; }
   try {
     const lib = await pdfjs();
-    const buf = await (await fetch(url)).arrayBuffer();
+    const buf = await (await fetch(navigator.serviceWorker && navigator.serviceWorker.controller || !(window.PA && PA.blobUrl) ? url : await PA.blobUrl(d.fileId))).arrayBuffer();
     vDoc = { pdf: await lib.getDocument({ data: buf }).promise };
     await dibujar();
   } catch (err) { console.warn('visor', err); $('vBody').innerHTML = '<div id="vSt">No se pudo abrir el plano aquí. Usa «Descargar».</div>'; }
@@ -2060,17 +2060,19 @@ function renderAvance(){
   const ult = v[0];
   $('informes').innerHTML = `<div class="inf"><span class="s">Avance de la obra al ${esc(fechaHora(ult.fecha).slice(0,10))}</span><div class="kbig"><b>${esc(String(ult.avanceGeneral).replace('.', ','))} %</b><span class="bar" style="flex:1;min-width:120px"><i style="width:${Math.min(100, Number(ult.avanceGeneral)||0)}%"></i></span></div></div>`
     + v.map(i => `<article class="inf"><div class="n">${esc(i.titulo)}</div><div class="s">${esc(fechaHora(i.fecha))} · Avance general ${esc(String(i.avanceGeneral).replace('.', ','))} %</div><div class="tx">${esc(i.texto)}</div>
-${i.ep ? `<div class="ep">Estado de pago${i.ep.n ? ' N° ' + esc(i.ep.n) : ''}: ${clp(i.ep.monto)}</div>` : ''}
+${i.ep ? `<div class="ep">Estado de pago${i.ep.n ? ' N° ' + esc(i.ep.n) : ''}: ${clp(i.ep.monto)}</div>` : ''}${i.pdf ? `<div class="acts" style="justify-content:flex-start"><button class="btn sm" data-ipdf="${esc(i.id)}">Ver estado de pago (PDF)</button></div>` : ''}
 ${(i.fotos||[]).length ? `<div class="fotos">${i.fotos.map((f,k) => `<button data-ifoto="${esc(i.id)}" data-i="${k}" aria-label="Ver foto ${k+1}"><img src="/_blob/${encodeURIComponent(f)}" alt="" loading="lazy"></button>`).join('')}</div>` : ''}
 ${i.porCat ? `<details><summary>Avance por partida</summary><div style="display:grid;gap:8px;margin-top:8px">${barras(i.porCat)}</div></details>` : ''}
 ${esSocio ? `<div class="acts" style="justify-content:flex-start"><button class="btn sm del" data-idel="${esc(i.id)}">Quitar informe</button></div>` : ''}</article>`).join('');
 }
 $('informes').onclick = async e => {
-  const f = e.target.closest('[data-ifoto]'), d = e.target.closest('[data-idel]');
+  const f = e.target.closest('[data-ifoto]'), d = e.target.closest('[data-idel]'), pd = e.target.closest('[data-ipdf]');
+  if (pd) { const i = informes.find(x => x.id === pd.dataset.ipdf); if (i && i.pdf) verDoc({ titulo: i.titulo || 'Estado de pago', fileId: i.pdf, ext: '.pdf' }); return; }
   if (f) { const i = informes.find(x => x.id === f.dataset.ifoto); if (i) verDoc({ titulo: i.titulo, fileId: i.fotos[+f.dataset.i], ext: '.jpg' }); return; }
   if (d && db) { if (d.dataset.ok !== '1') { d.dataset.ok = '1'; d.textContent = 'Confirmar'; return; } try { await db.doc('informes/' + d.dataset.idel).delete(); } catch(_) { $('msg').textContent = 'No se pudo quitar.'; } }
 };
-$('bInforme').onclick = () => { const a = avanceReal(), g = avanceAhora().general; $('iAv').value = String(a.general).replace('.', ','); $('iRes').textContent = 'Avance real de la obra: ' + String(a.general).replace('.', ',') + ' % (lo gastado en materiales, mano de obra y honorarios sobre el contrato). Según la carta Gantt va en ' + g + ' %. Puedes cambiar el número antes de publicar.'; $('iTitulo').value = 'Avance semana ' + semHoy(); $('iTexto').value = ''; $('iFotos').value = ''; $('iCats').checked = true; $('iEpN').value = ''; $('iEpM').value = ''; $('iSt').textContent = ''; $('dlgI').showModal(); };
+let infConEp = false;
+$('bInforme').onclick = () => { infConEp = false; const a = avanceReal(), g = avanceAhora().general; $('iAv').value = String(a.general).replace('.', ','); $('iRes').textContent = 'Avance real de la obra: ' + String(a.general).replace('.', ',') + ' % (lo gastado en materiales, mano de obra y honorarios sobre el contrato). Según la carta Gantt va en ' + g + ' %. Puedes cambiar el número antes de publicar.'; $('iTitulo').value = 'Avance semana ' + semHoy(); $('iTexto').value = ''; $('iFotos').value = ''; $('iCats').checked = true; $('iEpN').value = ''; $('iEpM').value = ''; $('iSt').textContent = ''; $('dlgI').showModal(); };
 $('iCancel').onclick = () => $('dlgI').close();
 $('frmI').onsubmit = async e => {
   e.preventDefault(); if (!db) return;
@@ -2079,7 +2081,8 @@ $('frmI').onsubmit = async e => {
     const fotos = [];
     for (const f of Array.from($('iFotos').files || []).slice(0, 12)) { if (!assets) break; const a = await assets.upload(await toBlob(f)); fotos.push(a.id); }
     const a = avanceReal(), avIn = parseFloat(String($('iAv').value).replace(',', '.')); if (isFinite(avIn)) a.general = Math.max(0, Math.min(100, Math.round(avIn * 10) / 10));
-    await db.collection('informes').doc().set({ obra: obraId, fecha: new Date().toISOString(), semana: semHoy(), titulo: $('iTitulo').value.trim().slice(0,120), texto: $('iTexto').value.trim().slice(0,4000), fotos, avanceGeneral: a.general, porCat: $('iCats').checked ? a.porCat : null, ep: numero($('iEpM').value) ? { n: numero($('iEpN').value) || '', monto: numero($('iEpM').value) } : null });
+    let pdf = null; if (infConEp && assets) { $('iSt').textContent = 'Adjuntando el estado de pago en PDF…'; pdf = (await assets.upload(await epPdfBlob())).id; }
+    await db.collection('informes').doc().set({ pdf, obra: obraId, fecha: new Date().toISOString(), semana: semHoy(), titulo: $('iTitulo').value.trim().slice(0,120), texto: $('iTexto').value.trim().slice(0,4000), fotos, avanceGeneral: a.general, porCat: $('iCats').checked ? a.porCat : null, ep: numero($('iEpM').value) ? { n: numero($('iEpN').value) || '', monto: numero($('iEpM').value) } : null });
     $('dlgI').close(); $('msg').textContent = 'Informe publicado. El cliente ya lo puede ver.';
   } catch (err) { $('iSt').textContent = 'No se pudo publicar.'; console.warn(err); }
   finally { $('iSave').disabled = false; }
@@ -2721,7 +2724,7 @@ ${c.total > 0 ? '<div class="acts" style="justify-content:flex-start"><button id
     let lo = 0, hi = 1; while (calc(hi) < meta && hi < 1e4) hi *= 2; for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (calc(m) < meta) lo = m; else hi = m; }
     const raw = JSON.parse(JSON.stringify(r0)); raw.proy = raw.proy || {}; for (const f of cand) raw.proy[f.codigo] = Math.min(100, Math.round(f.avance * hi)); raw.rep = cand.map(f => f.codigo); raw.conProy = true; epSave(raw); renderRep();
     $('msg').textContent = 'Avance repartido: ' + String(calc(hi).toFixed(1)).replace('.', ',') + ' % (lo más cerca posible de ' + String(meta).replace('.', ',') + ' %).'; };
-  const b = $('bEpInf'); if (b) b.onclick = () => { $('bInforme').onclick(); $('iEpM').value = String(saldo); $('iEpN').value = c.cfg.n || String(informes.filter(i => i.obra === obraId && i.ep).length + 2); };
+  const b = $('bEpInf'); if (b) b.onclick = () => { $('bInforme').onclick(); infConEp = true; $('iEpM').value = String(saldo); $('iEpN').value = c.cfg.n || String(informes.filter(i => i.obra === obraId && i.ep).length + 2); };
   if (!c.filas.length) { $('repMo').innerHTML = '<div class="empty">Esta obra no tiene partidas con valor de mano de obra cargadas. Hoy solo Casa Montero las tiene.</div>'; }
   else {
     const T = k => c.filas.reduce((a,f) => a + f[k], 0), sg = v => `<td class="${v < 0 ? 'neg' : v > 0 ? 'pos' : ''}">${clp(v)}</td>`;
@@ -2774,9 +2777,11 @@ $('bXlsx').onclick = async () => {
     $('msg').textContent = 'Reporte descargado.';
   } catch (err) { $('msg').textContent = 'No se pudo generar el Excel.'; console.warn(err); }
 };
+let epSoloBlob = false;
+async function epPdfBlob(){ epSoloBlob = true; try { return await $('bEpPdf').onclick(); } finally { epSoloBlob = false; } }
 $('bEpPdf').onclick = async () => {
-  if (!downloads) { $('msg').textContent = 'La descarga no está disponible aquí.'; return; }
-  $('msg').textContent = 'Preparando el PDF…';
+  if (!downloads && !epSoloBlob) { $('msg').textContent = 'La descarga no está disponible aquí.'; return; }
+  if (!epSoloBlob) $('msg').textContent = 'Preparando el PDF…';
   try {
     const J = await cargarJsPDF(), doc = new J({ unit: 'mm', format: 'a4' }), c = cruce(), nom = nombres()[obraId] || obraId;
     const M = 18, W = 210; let y = M;
@@ -2815,9 +2820,10 @@ $('bEpPdf').onclick = async () => {
     if (c.cfg.ext) fila('Extras' + (c.cfg.extTxt ? ' (' + c.cfg.extTxt + ')' : ''), clp(c.cfg.ext));
     doc.setDrawColor(138, 108, 79); doc.line(M, y - 4, W - M, y - 4); y += 1;
     fila('Total de este estado de pago', clp(c.total), true);
+    if (epSoloBlob) return doc.output('blob');
     await downloads.save({ filename: 'Estado de pago ' + nom.replace(/[\\/:*?"<>|]/g,'') + ' ' + c.cfg.corte + '.pdf', data: doc.output('blob') });
     $('msg').textContent = 'Estado de pago descargado.';
-  } catch (err) { $('msg').textContent = 'No se pudo generar el PDF.'; console.warn(err); }
+  } catch (err) { $('msg').textContent = 'No se pudo generar el PDF.'; console.warn(err); if (epSoloBlob) throw err; }
 };
 
 // ---------- Obras, presupuesto total y abonos ----------

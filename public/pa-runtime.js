@@ -141,6 +141,8 @@
     await fs.doc('invitaciones/' + tok).set({ maestroId: maestroId || null, nombre: nombre || '', rol: rol || 'maestro', creadoPor: auth.currentUser.uid, creado: new Date().toISOString(), expira: firebase.firestore.Timestamp.fromMillis(Date.now() + 15 * 60000), usadoPor: null });
     return 'PA+:INV:' + tok;
   };
+  // URL directa de un archivo subido (sirve aunque el service worker todavía no controle la página)
+  PA.blobUrl = async id => { if (mapaBlobs[id]) return mapaBlobs[id]; try { const d = await fs.doc('blobs/' + id).get(); if (d.exists) { mapaBlobs[id] = d.data().url; return mapaBlobs[id]; } } catch (_) {} return '/_blob/' + encodeURIComponent(id); };
   PA.qrSvg = texto => { const q = qrcode(0, 'M'); q.addData(texto); q.make(); return q.createSvgTag({ cellSize: 6, margin: 3, scalable: true }); };
   PA.quitarAcceso = async uid => { await fs.doc('dispositivos/' + uid).set({ activo: false, quitado: new Date().toISOString() }, { merge: true }); };
   PA.autorizarSolicitud = async (uid, datos) => { await fs.doc('dispositivos/' + uid).set(Object.assign({ activo: true, desde: new Date().toISOString() }, datos), { merge: true }); };
