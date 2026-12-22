@@ -299,7 +299,7 @@ body.cliente #mas{display:none}
 @media (prefers-reduced-motion: reduce){.marca-mas .c{animation:none}}
 body.maestro #nav,body.maestro #mas,body.maestro #obraSub{display:none!important}
 body.maestro{font-size:17px}
-.hhoy{margin:16px 0 4px;font-size:15px}.hhoy b{font-weight:700}.mhola{font-size:26px;font-weight:700;margin:6px 0 2px;animation:sube .6s both}
+#hHoy.hhoy{margin:18px 0 6px;font-size:15px;line-height:1.5}.hhoy .hval{opacity:.8}.hhoy b{font-weight:700}.mhola{font-size:26px;font-weight:700;margin:6px 0 2px;animation:sube .6s both}
 .mtiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}
 .mtile{border:0;border-radius:22px;background:var(--card);color:var(--ink);font:inherit;font-size:19px;font-weight:700;min-height:150px;padding:16px;display:grid;justify-items:center;align-content:center;gap:10px;text-align:center;box-shadow:0 10px 24px -18px rgba(0,0,0,.5);animation:sube .6s cubic-bezier(.2,.7,.2,1) both;animation-delay:calc(var(--i) * 70ms);cursor:pointer}
 .mtile svg{width:52px;height:52px;color:var(--acc)}
@@ -890,18 +890,30 @@ const clp = n => '$' + Math.round(Number(n)||0).toLocaleString('es-CL');
 const mm = n => '$' + ((Number(n)||0)/1e6).toLocaleString('es-CL',{minimumFractionDigits:1,maximumFractionDigits:1}) + ' M';
 const fdate = s => s && s.length >= 10 ? s.slice(8,10)+'-'+s.slice(5,7)+'-'+s.slice(0,4) : '';
 // Saludo: «Bienvenido», fecha de hoy y UF del día (mindicador.cl). Solo se muestra la UF si el dato es de HOY; nunca uno viejo.
-let ufHoy = null, ufPidiendo = '';
+let ufHoy = null, ufPidiendo = '', dolarHoy = null, dolarPidiendo = '';
+const fechaLocal = iso => { const fx = new Date(iso); return fx.getFullYear() + '-' + String(fx.getMonth()+1).padStart(2,'0') + '-' + String(fx.getDate()).padStart(2,'0'); };
 function fechaLarga(){ const t = new Date().toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); return t.charAt(0).toUpperCase() + t.slice(1); }
-function textoHoy(){ return fechaLarga() + (ufHoy && ufHoy.f === today() ? ' · UF $' + ufHoy.v.toLocaleString('es-CL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : ''); }
+const p2 = v => v.toLocaleString('es-CL', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// Dólar observado: los fines de semana y feriados no hay uno nuevo; se muestra el último con su fecha.
+function valoresHoy(){ const hoy = today(); return [(ufHoy && ufHoy.f === hoy ? 'UF $' + p2(ufHoy.v) : ''),
+  (dolarHoy && dolarHoy.pedido === hoy ? 'Dólar $' + p2(dolarHoy.v) + (dolarHoy.f !== hoy ? ' (del ' + dolarHoy.f.slice(8) + '-' + dolarHoy.f.slice(5, 7) + ')' : '') : '')].filter(Boolean).join(' · '); }
+function pideDolar(){ const hoy = today(); if (dolarHoy && dolarHoy.pedido === hoy) return;
+  try { const c = JSON.parse(localStorage.getItem('paDolar') || 'null'); if (c && c.pedido === hoy && c.v > 0 && c.f === hoy) { dolarHoy = c; return; } } catch (_) {}
+  if (dolarPidiendo === hoy || !navigator.onLine) return; dolarPidiendo = hoy;
+  fetch('https://mindicador.cl/api/dolar', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
+    const x = j && Array.isArray(j.serie) && j.serie[0]; if (!x) return; const v = Number(x.valor), f = fechaLocal(x.fecha);
+    if (!(v > 100) || f > hoy || (new Date(hoy) - new Date(f)) > 7 * 864e5) return;
+    dolarHoy = { pedido: hoy, f, v }; try { localStorage.setItem('paDolar', JSON.stringify(dolarHoy)); } catch (_) {} pintaHoy();
+  }).catch(() => {}).finally(() => { if (!(dolarHoy && dolarHoy.pedido === hoy)) setTimeout(() => { if (dolarPidiendo === hoy) dolarPidiendo = ''; }, 600000); }); }
 function pintaHoy(){
-  const h = $('hHoy'), m = $('mhHoy'); if (h) h.innerHTML = '<b>Bienvenido</b> · ' + esc(textoHoy()); if (m) m.textContent = textoHoy();
-  const hoy = today(); if (ufHoy && ufHoy.f === hoy) return;
+  const h = $('hHoy'), m = $('mhHoy'); const vh = valoresHoy(); if (h) h.innerHTML = '<b>Bienvenido</b> · ' + esc(fechaLarga()) + (vh ? '<br><span class="hval">' + esc(vh) + '</span>' : ''); if (m) m.textContent = fechaLarga() + (vh ? ' · ' + vh : '');
+  pideDolar(); const hoy = today(); if (ufHoy && ufHoy.f === hoy) return;
   try { const c = JSON.parse(localStorage.getItem('paUF') || 'null'); if (c && c.f === hoy && c.v > 0) { ufHoy = c; return pintaHoy(); } } catch (_) {}
   if (ufPidiendo === hoy || !navigator.onLine) return; ufPidiendo = hoy;
   const [y, mo, d] = hoy.split('-');
   fetch('https://mindicador.cl/api/uf/' + d + '-' + mo + '-' + y, { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
     const x = j && Array.isArray(j.serie) && j.serie[0]; if (!x) return;
-    const fx = new Date(x.fecha), fl = fx.getFullYear() + '-' + String(fx.getMonth()+1).padStart(2,'0') + '-' + String(fx.getDate()).padStart(2,'0');
+    const fl = fechaLocal(x.fecha);
     const v = Number(x.valor); if (fl !== hoy || !(v > 1000)) return;
     ufHoy = { f: hoy, v }; try { localStorage.setItem('paUF', JSON.stringify(ufHoy)); } catch (_) {} pintaHoy();
   }).catch(() => {}).finally(() => { if (!(ufHoy && ufHoy.f === hoy)) setTimeout(() => { if (ufPidiendo === hoy) ufPidiendo = ''; }, 600000); });
