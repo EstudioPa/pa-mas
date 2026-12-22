@@ -2676,6 +2676,7 @@ function cruce(){
     for (const x of rend) if (pm[x.k] != null && x.k !== 'K' && x.k !== 'HON') { x.proy = Math.max(0, Math.round(Number(pm[x.k]) || 0)); x.fijo = true; fij += x.proy; proyTot += x.proy; if (w[x.k]) { wt -= w[x.k]; w[x.k] = 0; } }
     const resto = Math.max(0, falta - fij);
     if (wt > 0) for (const x of rend) if (w[x.k] && !x.fijo) { x.proy = Math.round(resto * w[x.k] / wt); proyTot += x.proy; }
+    if (wt > 0 && resto > 0) { const lib = rend.filter(x => w[x.k] && !x.fijo).sort((p, q) => q.proy - p.proy)[0], dif = falta - proyTot; if (lib && dif > 0 && dif < 10) { lib.proy += dif; proyTot += dif; } }
   }
   for (const x of rend) x.total = x.real + x.proy;
   const rendido = realTot + proyTot;
