@@ -32,6 +32,11 @@ service cloud.firestore {
     match /contadorEnvios/{id} { allow read, write: if (yo(id) && autorizado()) || jefe(); }
     match /fichas/{id}         { allow read: if (yo(id) && autorizado()) || jefe(); allow write: if jefe(); }
     match /contadorData/{id}   { allow read: if (yo(id) && autorizado()) || jefe(); allow write: if jefe(); }
+    // El maestro lee solo su propia ficha e historial de asistencia (para descargar «Mi asistencia»).
+    function miMaestro() { return get(dispPath()).data.maestroId; }
+    match /maestros/{id}          { allow read: if autorizado() && exists(dispPath()) && miMaestro() == id; }
+    match /asistenciaHist/{id}    { allow read: if autorizado() && exists(dispPath()) && miMaestro() is string && id.matches(miMaestro() + '--[0-9]+'); }
+    match /asistenciaManual/{id}  { allow read: if autorizado() && exists(dispPath()) && resource.data.maestro == miMaestro(); }
     match /asistencia/{uid}/{rest=**} { allow read, write: if (yo(uid) && autorizado()) || jefe(); }
 
     // Un celular nuevo puede pedir acceso aunque aún no esté autorizado.

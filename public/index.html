@@ -1894,7 +1894,7 @@ ${avisoLunesHTML()}<div class="hal">${filas.map(({ m, e, sem }) => { const ob = 
   const btns = f === hoy && ob && !(e && e.app) ? (e && e.man ? `<button type="button" class="hb2" data-hm="quitar" data-mid="${esc(m.id)}" data-ob="${esc(ob)}">↩ Deshacer</button>` : `<button type="button" class="hb2 ok" data-hm="pres" data-mid="${esc(m.id)}" data-ob="${esc(ob)}">Presente</button><button type="button" class="hb2" data-hm="aus" data-mid="${esc(m.id)}" data-ob="${esc(ob)}">Ausente</button>`) : '';
   return `<div class="har"><div class="han"><b>${esc(m.nombre)}</b><span>${e ? esc(e.h) : 'Sin registro ese día'}</span>${tags.length ? `<div class="tgs">${tags.join('')}</div>` : ''}${btns ? `<div class="hbs">${btns}<button type="button" class="hb2" data-hficha="${esc(m.id)}">Ficha</button></div>` : `<div class="hbs"><button type="button" class="hb2" data-hficha="${esc(m.id)}">Ficha</button></div>`}</div><span class="hach ${e ? e.k : 'sr'}">${e ? (e.k === 'ok' ? '✓ ' : e.k === 'fa' ? '✗ ' : '') + esc(e.t) : '—'}</span><div class="hasem" aria-label="Últimos 7 días">${sem.map((x, i) => `<i class="${x ? x.k : 'sr'}" title="${esc(fdia(dias[i]))}: ${esc(x ? x.t : 'sin registro')}"></i>`).join('')}</div></div>`; }).join('')}</div>
 <div class="haacc"><button type="button" class="btn alt sm" data-hgo="ahH">Ver historial completo</button><button type="button" class="btn alt sm" data-hgo="repMesH">Reporte del mes para el contador</button></div>
-<div class="hal2"><span><i class="ok"></i>Fue</span><span><i class="md"></i>Medio día</span><span><i class="fa"></i>No fue</span><span><i class="va"></i>Vacaciones</span><span><i class="sr"></i>Sin registro</span><span>Los cuadritos son los últimos 7 días.</span></div><p class="hgeo">Etiquetas: dónde y cómo marcó cada uno. «Marcó en la app» trae la ubicación (📍 en la obra o ⚠ lejos). Cuando conectemos GeoVictoria, sus marcas aparecerán aquí con la etiqueta «GeoVictoria».</p></div>`;
+<div class="hal2"><span><i class="ok"></i>Fue</span><span><i class="md"></i>Atraso o medio día</span><span><i class="fa"></i>No fue</span><span><i class="va"></i>Vacaciones</span><span><i class="sr"></i>Sin registro</span><span>Los cuadritos son los últimos 7 días.</span></div><p class="hgeo">Etiquetas: dónde y cómo marcó cada uno. «Marcó en la app» trae la ubicación (📍 en la obra o ⚠ lejos). Cuando conectemos GeoVictoria, sus marcas aparecerán aquí con la etiqueta «GeoVictoria».</p></div>`;
 }
 $('hAsis').onclick = async e => { const hm = e.target.closest('[data-hm]'); if (hm) { hm.disabled = true; await marcarManual(hAsisF || today(), hm.dataset.ob, hm.dataset.mid, hm.dataset.hm); hAsisSig = ''; renderHomeAsis(); return; }
   const fi = e.target.closest('[data-hficha]'); if (fi) { abrirMae(maestrosAll.find(m => m.id === fi.dataset.hficha)); return; }
@@ -2360,8 +2360,94 @@ function resumenAsis(){
 }
 ['asiFecha','asiObra','asiDesde','asiHasta'].forEach(i => $(i).onchange = () => renderMae());
 const fdia = f => f ? String(f).slice(8,10) + '-' + String(f).slice(5,7) + '-' + String(f).slice(0,4) : '';
-const AHCOD = { '✓': ['Trabajó', 'ok'], 'MD': ['Medio día', 'md'], 'V': ['Vacaciones', 'va'], 'X': ['Faltó', 'fa'], 'AD': ['Administrativo', 'ad'], 'F': ['Feriado', 'fe'], 'DE': ['Despedido', 'de'], 'RE': ['Renunció', 're'] };
+const AHCOD = { '✓': ['Trabajó', 'ok'], 'MD': ['Atraso o medio día', 'md'], 'V': ['Vacaciones', 'va'], 'X': ['Faltó', 'fa'], 'AD': ['Administrativo', 'ad'], 'F': ['Feriado', 'fe'], 'DE': ['Despedido', 'de'], 'RE': ['Renunció', 're'] };
 
+// Feriados (lunes a viernes) que no cuentan como días hábiles. 2026: los que la hoja ASISTENCIA deja en blanco para todos + 16-jul.
+const FERIADOS = new Set(['2026-01-01','2026-04-03','2026-05-01','2026-05-21','2026-06-29','2026-07-16','2026-09-18','2026-12-08','2026-12-25']);
+const DSEM = ['dom','lun','mar','mié','jue','vie','sáb'];
+// Detalle anual de un maestro: por mes hábiles, trabajados, atrasos o medios días, faltas, administrativos y vacaciones, más las fechas de cada uno.
+// El maestro descarga su propio reporte del año (solo puede leer lo suyo: reglas de Firestore).
+async function miAsistenciaPdf(b){
+  const mid = window.PA && PA.maestroId, anio = today().slice(0,4);
+  if (!mid || !db) { $('msg').textContent = 'Tu celular todavía no está unido a tu ficha. Pídele al Jefe que lo revise.'; return; }
+  b.disabled = true; $('msg').textContent = 'Preparando tu reporte…';
+  try {
+    const md = await db.doc('maestros/' + mid).get(), m = Object.assign({ id: mid, nombre: 'Maestro' }, md.exists ? md.data() : {});
+    const h = await db.doc('asistenciaHist/' + mid + '--' + anio).get(), c = Object.assign({}, h.exists ? h.data().dias || {} : {});
+    if (myId) { const s = await db.collection('asistencia/' + myId + '/dias').get(); s.docs.forEach(d => { const r = d.data(); if (String(r.fecha).startsWith(anio + '-') && r.entrada) c[r.fecha.slice(5)] = '✓'; }); }
+    const sm = await db.collection('asistenciaManual').where('maestro', '==', mid).get();
+    sm.docs.forEach(d => { const r = d.data(); if (!String(r.fecha).startsWith(anio + '-')) return; const k = codMan(r); if (k && !(k === 'X' && c[r.fecha.slice(5)] === '✓')) c[r.fecha.slice(5)] = k; });
+    const blob = await pdfAsistencia(m, anio, c);
+    await downloads.save({ filename: 'Mi asistencia ' + anio + '.pdf', data: blob }); $('msg').textContent = 'Listo, tu reporte se descargó.';
+  } catch (err) { $('msg').textContent = 'No se pudo preparar tu reporte. Revisa tu internet.'; console.warn(err); } finally { b.disabled = false; }
+}
+function asisDetalle(c, anio, ini, fin){
+  const meses = Array.from({ length: 12 }, () => ({ hab: 0, tr: 0, md: 0, fa: 0, ad: 0, va: 0 })), L = { fa: [], ad: [], va: [], md: [] };
+  for (let d = new Date(ini + 'T12:00'); d.toISOString().slice(0,10) <= fin; d.setDate(d.getDate() + 1)) {
+    const f = d.toISOString().slice(0,10), wd = d.getDay(); if (wd === 0 || wd === 6 || FERIADOS.has(f)) continue;
+    const x = c[f.slice(5)]; if (x === 'F' || x === 'DE' || x === 'RE') continue;
+    const m = meses[d.getMonth()]; m.hab++;
+    if (x === '✓') m.tr++; else if (x === 'MD') { m.tr += .5; m.md++; L.md.push(f); } else if (x === 'X') { m.fa++; L.fa.push(f); } else if (x === 'AD') { m.ad++; L.ad.push(f); } else if (x === 'V') { m.va++; L.va.push(f); }
+  }
+  const tot = meses.reduce((a, m) => { for (const k in m) a[k] += m[k]; return a; }, { hab: 0, tr: 0, md: 0, fa: 0, ad: 0, va: 0 });
+  return { meses, tot, L };
+}
+function periodoAsis(m, anio, c){
+  const ks = Object.keys(c).filter(k => ['✓','MD','X','AD','V'].includes(c[k])).sort();
+  let ini = anio + '-01-01'; if (ks.length && anio + '-' + ks[0] > ini && !(m.ingreso && String(m.ingreso) < anio + '-' + ks[0])) ini = anio + '-' + ks[0];
+  if (m.ingreso && String(m.ingreso).startsWith(anio + '-') && m.ingreso > ini) ini = m.ingreso;
+  let fin = anio + '-12-31'; if (today() < fin) fin = today(); if (m.baja && m.ultimoDia && m.ultimoDia < fin) fin = m.ultimoDia;
+  return { ini, fin };
+}
+async function pdfAsistencia(m, anio, c){
+  const J = await cargarJsPDF(), doc = new J({ unit: 'mm', format: 'letter', orientation: 'landscape' }), W = 279.4, M = 10;
+  const { ini, fin } = periodoAsis(m, anio, c), D = asisDetalle(c, anio, ini, fin), T = D.tot, nf = v => String(Math.round(v * 10) / 10).replace('.', ',');
+  const pct = (v, h) => h ? (Math.round(v / h * 1000) / 10).toFixed(1).replace('.', ',') + ' %' : '–';
+  const tx = (s, x, y, size, bold, al, col) => { doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setFontSize(size); doc.setTextColor(...(col || [25, 25, 25])); doc.text(String(s), x, y, al ? { align: al } : undefined); };
+  let y = 12;
+  try { const r = await fetch('/logo-negro.jpg'); if (r.ok) doc.addImage(new Uint8Array(await r.arrayBuffer()), 'JPEG', M, y - 4, 50, 8); } catch (_) {}
+  tx('Reporte individual de asistencia', W - M, y, 8, false, 'right', [90, 90, 90]); tx('Emitido el ' + fdate(today()), W - M, y + 4, 8, false, 'right', [90, 90, 90]);
+  y += 8; doc.setDrawColor(30); doc.setLineWidth(.4); doc.line(M, y, W - M, y);
+  y += 8; tx(m.nombre, M, y, 16, true);
+  const fl = f => Number(f.slice(8)) + ' de ' + MESES[Number(f.slice(5,7)) - 1];
+  y += 5; tx('Período: ' + fl(ini) + ' al ' + fl(fin) + ' de ' + anio, M, y, 8.5, false, null, [80, 80, 80]);
+  // indicadores
+  y += 4; const kp = [[pct(T.tr, T.hab), 'Asistencia', nf(T.tr) + ' de ' + T.hab + ' días hábiles'], [nf(T.tr), 'Días trabajados', 'cada atraso o medio día suma 0,5'], [String(T.fa), 'Faltas', pct(T.fa, T.hab) + ' de los días hábiles'], [String(T.ad), 'Días administrativos', 'cuentan como falta'], [String(T.va), 'Vacaciones', pct(T.va, T.hab) + ' de los días hábiles'], [String(T.md), 'Atrasos o medios días', 'descuentan medio día']];
+  const kw = (W - 2 * M) / kp.length; doc.setDrawColor(215); doc.setLineWidth(.2); doc.roundedRect(M, y, W - 2 * M, 17, 1.5, 1.5);
+  kp.forEach((k, i) => { const x = M + i * kw + 3; if (i) doc.line(M + i * kw, y + 2, M + i * kw, y + 15); tx(k[0], x, y + 7, 13, true); tx(k[1], x, y + 11, 7, false); tx(k[2], x, y + 14.5, 6, false, null, [110, 110, 110]); });
+  // tabla por mes
+  y += 22; const cM = 20, cd = 5.15, x0 = M + cM, xs = x0 + 31 * cd + 1, sc = [['Hábiles', 'hab'], ['Trabaj.', 'tr'], ['Atrasos', 'md'], ['Faltas', 'fa'], ['Adm.', 'ad'], ['Vacac.', 'va'], ['% asist.', 'p']], sw = (W - M - xs) / sc.length, rh = 5.4;
+  tx('Mes', M + 1, y, 6.5, true); for (let d = 1; d <= 31; d++) tx(d, x0 + (d - .5) * cd, y, 6, true, 'center'); sc.forEach((s, i) => tx(s[0], xs + (i + 1) * sw - 1, y, 6, true, 'right'));
+  y += 1.5;
+  const COL = { '✓': [214, 240, 207], 'MD': [253, 226, 192], 'X': [246, 200, 192], 'AD': [221, 205, 244], 'V': [205, 223, 247], 'F': [226, 226, 226], 'DE': [248, 214, 226], 'RE': [248, 214, 226] }, FIN = [253, 243, 196];
+  const marca = (x, yy, k) => { const cx = x + cd / 2, cy = yy + rh / 2;
+    if (k === '✓') { doc.setDrawColor(40, 120, 50); doc.setLineWidth(.35); doc.line(cx - 1.1, cy, cx - .3, cy + .9); doc.line(cx - .3, cy + .9, cx + 1.2, cy - 1); return; }
+    const s = { MD: '½', X: 'X', AD: 'A', V: 'V', F: 'F', DE: 'D', RE: 'R' }[k]; if (s) tx(s, cx, cy + 1.1, 6, true, 'center', k === 'X' ? [170, 30, 30] : [50, 50, 50]); };
+  for (let mi = 0; mi < 12; mi++) {
+    const mm = String(mi + 1).padStart(2, '0'), ult = new Date(Number(anio), mi + 1, 0).getDate(), me = D.meses[mi];
+    tx(MESES[mi].charAt(0).toUpperCase() + MESES[mi].slice(1), M + 1, y + 3.8, 6.5, false);
+    for (let d = 1; d <= 31; d++) { const x = x0 + (d - 1) * cd; if (d > ult) continue; const f = anio + '-' + mm + '-' + String(d).padStart(2, '0'), wd = new Date(f + 'T12:00').getDay();
+      let k = c[mm + '-' + String(d).padStart(2, '0')]; if (!k && FERIADOS.has(f) && wd && wd < 6) k = 'F';
+      const bg = k && COL[k] ? COL[k] : (wd === 0 || wd === 6) ? FIN : null; if (f > fin && !k) { doc.setFillColor(250, 250, 250); } else if (bg) doc.setFillColor(...bg); else doc.setFillColor(255, 255, 255);
+      doc.setDrawColor(225); doc.setLineWidth(.15); doc.rect(x, y, cd, rh, 'FD'); if (k) marca(x, y, k); }
+    const vals = [me.hab, nf(me.tr), me.md || '–', me.fa || '–', me.ad || '–', me.va || '–', pct(me.tr, me.hab)];
+    vals.forEach((v, i) => tx(me.hab ? v : '', xs + (i + 1) * sw - 1, y + 3.8, 6.5, i === 6));
+    y += rh;
+  }
+  doc.setDrawColor(120); doc.setLineWidth(.3); doc.line(M, y + .8, W - M, y + .8);
+  tx('Total del año', M + 1, y + 4.8, 6.8, true); [T.hab, nf(T.tr), T.md, T.fa, T.ad, T.va, pct(T.tr, T.hab)].forEach((v, i) => tx(v, xs + (i + 1) * sw - 1, y + 4.8, 6.8, true, 'right'));
+  // leyenda
+  y += 10; let lx = M; [['✓', 'Trabajó'], ['MD', 'Atraso o medio día'], ['X', 'Faltó'], ['AD', 'Administrativo'], ['V', 'Vacaciones'], ['F', 'Feriado'], [null, 'Sábado y domingo']].forEach(([k, n]) => { doc.setFillColor(...(k ? COL[k] : FIN)); doc.setDrawColor(200); doc.rect(lx, y - 3.2, 4, 4, 'FD'); if (k) { const yy = y - 3.2 - (rh - 4) / 2, xx = lx - (cd - 4) / 2; marca(xx, yy, k); } tx(n, lx + 5.5, y, 7); lx += 7 + doc.getTextWidth(n) + 6; });
+  // fechas
+  y += 9; const lista = fs => { const por = {}; fs.forEach(f => { const mi = Number(f.slice(5,7)) - 1; (por[mi] = por[mi] || []).push(DSEM[new Date(f + 'T12:00').getDay()] + ' ' + Number(f.slice(8))); }); return Object.keys(por).map(mi => [MESES[mi].charAt(0).toUpperCase() + MESES[mi].slice(1) + ': ', por[mi].join(', ')]); };
+  const bloques = [['Faltas', D.L.fa], ['Días administrativos', D.L.ad], ['Vacaciones', D.L.va], ['Atrasos o medios días', D.L.md]], bw = (W - 2 * M) / 4;
+  let yMax = y; bloques.forEach(([t, fs], i) => { let yy = y; const x = M + i * bw; tx(t + ' (' + fs.length + ')', x, yy, 9, true); yy += 5;
+    if (!fs.length) tx('Ninguno', x, yy, 7, false, null, [110, 110, 110]);
+    for (const [mes, ds] of lista(fs)) { doc.setFont('helvetica', 'bold'); doc.setFontSize(7); const wm = doc.getTextWidth(mes); for (const [j, ln] of doc.splitTextToSize(ds, bw - 6 - wm).entries()) { if (!j) tx(mes, x, yy, 7, true); tx(ln, x + wm, yy, 7); yy += 3.6; } }
+    yMax = Math.max(yMax, yy); });
+  const nota = 'Días hábiles: lunes a viernes, sin feriados. El % de asistencia es días trabajados sobre días hábiles: el día administrativo cuenta como falta, el atraso o medio día descuenta medio día y las vacaciones se muestran aparte. Fuente: registro de asistencia de Estudio PA+.'; doc.setFontSize(6.5); doc.splitTextToSize(nota, W - 2 * M).forEach((ln, i) => tx(ln, M, Math.min(200, yMax + 5) + i * 3, 6.5, false, null, [110, 110, 110]));
+  return doc.output('blob');
+}
 // Reporte anual: % de asistencia sobre días hábiles (lunes a viernes, sin feriados), con faltas, administrativos y vacaciones por separado.
 function reporteAnual(anio, todos){
   const hoyS = today(), filas = [];
@@ -2370,7 +2456,7 @@ function reporteAnual(anio, todos){
     let ini = anio + '-' + ks[0]; if (m.ingreso && String(m.ingreso).startsWith(anio + '-') && m.ingreso < ini) ini = m.ingreso;
     let fin = anio + '-12-31'; if (hoyS < fin) fin = hoyS; if (m.baja && m.ultimoDia && m.ultimoDia < fin) fin = m.ultimoDia;
     let hab = 0, tr = 0, md = 0, fa = 0, ad = 0, va = 0, sr = 0;
-    for (let d = new Date(ini + 'T12:00'); d.toISOString().slice(0,10) <= fin; d.setDate(d.getDate() + 1)) { const wd = d.getDay(); if (wd === 0 || wd === 6) continue; const k = d.toISOString().slice(5,10), x = c[k]; if (x === 'F' || x === 'DE' || x === 'RE') continue; hab++;
+    for (let d = new Date(ini + 'T12:00'); d.toISOString().slice(0,10) <= fin; d.setDate(d.getDate() + 1)) { const wd = d.getDay(); if (wd === 0 || wd === 6 || FERIADOS.has(d.toISOString().slice(0,10))) continue; const k = d.toISOString().slice(5,10), x = c[k]; if (x === 'F' || x === 'DE' || x === 'RE') continue; hab++;
       if (x === '✓') tr++; else if (x === 'MD') { tr += .5; md++; } else if (x === 'X') fa++; else if (x === 'AD') ad++; else if (x === 'V') va++; else sr++; }
     const pc = v => hab ? Math.round(v / hab * 1000) / 10 : 0;
     filas.push({ id: m.id, nombre: m.nombre, baja: !!m.baja, desde: ini, hasta: fin, hab, tr, md, fa, ad, va, sr, pAsis: pc(tr), pFalta: pc(fa + ad), pVac: pc(va) });
@@ -2379,8 +2465,12 @@ function reporteAnual(anio, todos){
 }
 function renderAnual(){ if (!$('ahAnual')) return; const anio = $('ahAnio').value || String(new Date().getFullYear()), f = reporteAnual(anio, $('ahTodos').checked), nf = x => String(x).replace('.', ',');
   const col = p => p >= 95 ? '#15803d' : p >= 85 ? '#a16207' : '#b91c1c';
-  $('ahAnual').innerHTML = f.length ? `<h3 style="margin:8px 0 4px">Reporte anual ${esc(anio)}</h3><p class="pct" style="margin:0 0 6px">% sobre días hábiles (lunes a viernes, sin feriados) desde su primer registro del año hasta hoy. El día administrativo cuenta como falta.</p><div class="tbl"><table class="ah"><thead><tr><th>Maestro</th><th>Días hábiles</th><th>Trabajados</th><th>% asistencia</th><th>Faltas</th><th>Administrativos</th><th>% faltas (incl. adm.)</th><th>Vacaciones</th><th>% vacaciones</th><th>Medios días</th><th>Sin registro</th></tr></thead><tbody>${f.map(r => `<tr><td><button class="lnk" data-ahm="${esc(r.id)}">${esc(r.nombre)}</button>${r.baja ? ' <span class="pct">(ex)</span>' : ''}</td><td>${r.hab}</td><td>${nf(r.tr)}</td><td><b style="color:${col(r.pAsis)}">${nf(r.pAsis)} %</b></td><td>${r.fa || '—'}</td><td>${r.ad || '—'}</td><td>${nf(r.pFalta)} %</td><td>${r.va || '—'}</td><td>${nf(r.pVac)} %</td><td>${r.md || '—'}</td><td>${r.sr || '—'}</td></tr>`).join('')}</tbody></table></div><div class="tools"><button type="button" class="btn sm alt" id="ahXls">Descargar reporte anual (Excel)</button></div>` : '';
-  const bx = $('ahXls'); if (bx) bx.onclick = async () => { try { const X = await cargarXlsx(); const ws = X.utils.json_to_sheet(f.map(r => ({ Maestro: r.nombre, Desde: r.desde, Hasta: r.hasta, 'Días hábiles': r.hab, Trabajados: r.tr, '% asistencia': r.pAsis, Faltas: r.fa, Administrativos: r.ad, '% faltas (incl. adm.)': r.pFalta, Vacaciones: r.va, '% vacaciones': r.pVac, 'Medios días': r.md, 'Sin registro': r.sr }))); const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, 'Asistencia ' + anio); await downloads.save({ filename: 'Asistencia anual ' + anio + '.xlsx', data: new Blob([X.write(wb, { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }) }); } catch (e) { $('msg').textContent = 'No se pudo descargar: ' + e.message; } };
+  $('ahAnual').innerHTML = f.length ? `<h3 style="margin:8px 0 4px">Reporte anual ${esc(anio)}</h3><p class="pct" style="margin:0 0 6px">% sobre días hábiles (lunes a viernes, sin feriados) desde su primer registro del año hasta hoy. El día administrativo cuenta como falta.</p><div class="tbl"><table class="ah"><thead><tr><th>Maestro</th><th>Días hábiles</th><th>Trabajados</th><th>% asistencia</th><th>Faltas</th><th>Administrativos</th><th>% faltas (incl. adm.)</th><th>Vacaciones</th><th>% vacaciones</th><th>Atrasos o medios días</th><th>Sin registro</th></tr></thead><tbody>${f.map(r => `<tr><td><button class="lnk" data-ahm="${esc(r.id)}">${esc(r.nombre)}</button>${r.baja ? ' <span class="pct">(ex)</span>' : ''} <button class="btn sm alt" data-apdf="${esc(r.id)}" style="min-height:28px;padding:2px 8px;font-size:12px">PDF</button></td><td>${r.hab}</td><td>${nf(r.tr)}</td><td><b style="color:${col(r.pAsis)}">${nf(r.pAsis)} %</b></td><td>${r.fa || '—'}</td><td>${r.ad || '—'}</td><td>${nf(r.pFalta)} %</td><td>${r.va || '—'}</td><td>${nf(r.pVac)} %</td><td>${r.md || '—'}</td><td>${r.sr || '—'}</td></tr>`).join('')}</tbody></table></div><div class="tools"><button type="button" class="btn sm alt" id="ahXls">Descargar reporte anual (Excel)</button></div>` : '';
+  $('ahAnual').onclick = async e => { const b = e.target.closest('[data-apdf]'); if (!b) { const h = e.target.closest('[data-ahm]'); if (h) { $('ahMae').value = h.dataset.ahm; renderAsisHist(); } return; } const m = maestrosAll.find(x => x.id === b.dataset.apdf); if (!m) return;
+    b.disabled = true; $('msg').textContent = 'Preparando el PDF de ' + m.nombre + '…';
+    try { const blob = await pdfAsistencia(m, anio, codigosAnio(m, anio)); await downloads.save({ filename: 'Asistencia ' + anio + ' - ' + m.nombre.replace(/[\\/:*?"<>|]/g, '') + '.pdf', data: blob }); $('msg').textContent = 'PDF descargado.'; }
+    catch (err) { $('msg').textContent = 'No se pudo generar el PDF.'; console.warn(err); } finally { b.disabled = false; } };
+  const bx = $('ahXls'); if (bx) bx.onclick = async () => { try { const X = await cargarXlsx(); const ws = X.utils.json_to_sheet(f.map(r => ({ Maestro: r.nombre, Desde: r.desde, Hasta: r.hasta, 'Días hábiles': r.hab, Trabajados: r.tr, '% asistencia': r.pAsis, Faltas: r.fa, Administrativos: r.ad, '% faltas (incl. adm.)': r.pFalta, Vacaciones: r.va, '% vacaciones': r.pVac, 'Atrasos o medios días': r.md, 'Sin registro': r.sr }))); const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, 'Asistencia ' + anio); await downloads.save({ filename: 'Asistencia anual ' + anio + '.xlsx', data: new Blob([X.write(wb, { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }) }); } catch (e) { $('msg').textContent = 'No se pudo descargar: ' + e.message; } };
 }
 function renderAsisHist(){
   renderAnual();
@@ -2528,11 +2618,13 @@ ${(proyectos[obraId] || {}).ubicacion ? `<div class="pct" style="grid-column:1/-
 <button class="mtile" style="--i:1" data-mh="pedir">${IC.caja}Pedir material${nP ? `<small>${nP} en camino</small>` : ''}</button>
 <button class="mtile" style="--i:2" data-mh="tar">${IC.lista}Mis tareas${nT ? `<small>${nT} ahora</small>` : ''}</button>
 <button class="mtile" style="--i:3" data-mh="asi">${IC.cal}Mis días</button>
+<button class="mtile" style="--i:6" data-mh="mipdf">${IC.doc}Mi asistencia (PDF)</button>
 <button class="mtile" style="--i:4" data-mh="doc">${IC.plano}Planos</button>
 <button class="mtile" style="--i:5" data-mh="fic">${IC.doc}Mi contrato</button>
 ${window.PA && PA.estadoAvisos && PA.estadoAvisos() === 'default' ? '<button class="mtile" style="--i:7" data-mh="avisos"><span class="c" aria-hidden="true">🔔</span>Activar avisos</button>' : ''}${pantallaOk() ? '' : '<button class="mtile ins" style="--i:6" data-mh="ins"><span class="c" aria-hidden="true">📲</span>Dejar la app en mi pantalla</button>'}`);
 }
 $('mhTiles').onclick = e => { const b = e.target.closest('[data-mh]'); if (!b) return; const a = b.dataset.mh;
+  if (a === 'mipdf') { miAsistenciaPdf(b); return; }
   if (a === 'marcar') { const r = hoyReg(); if (!r || !r.entrada) marcar('entrada'); else if (!r.salida) marcar('salida'); else { tab('asi'); scrollTo(0,0); } }
   else if (a === 'pedir') { $('bPedir').click(); }
   else if (a === 'avisos') { activarAvisos(); }
