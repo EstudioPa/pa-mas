@@ -56,7 +56,8 @@ service cloud.firestore {
     match /dispositivos/{uid} {
       allow read: if yo(uid) || jefe();
       allow write: if jefe();
-      allow create: if yo(uid)
+      // create: primer QR; update: volver a entrar con un QR nuevo después de que el Jefe quitó el acceso.
+      allow create, update: if yo(uid)
         && request.resource.data.activo == true
         && request.resource.data.inv is string
         && invValida(request.resource.data.inv, uid)

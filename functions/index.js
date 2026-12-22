@@ -11,6 +11,8 @@ initializeApp();
 const db = getFirestore();
 const TZ = 'America/Santiago';
 
+// Feriados de Chile: ese día no se avisa a las 9 (actualizar cada año).
+const FERIADOS = new Set(['2026-12-08','2026-12-25','2027-01-01','2027-03-26','2027-03-27','2027-05-01','2027-05-21','2027-06-21','2027-06-28','2027-07-16','2027-08-15','2027-09-17','2027-09-18','2027-09-19','2027-10-11','2027-10-31','2027-11-01','2027-12-08','2027-12-25']);
 const hoySantiago = () => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 
 async function enviar(tokens, title, body){
@@ -25,8 +27,8 @@ async function enviar(tokens, title, body){
 // (Va por horario y no como disparador de Firestore porque ese necesita permisos de Eventarc que la cuenta de publicación no tiene.)
 // Comunicados del Jefe: aviso a los celulares de los maestros (todos, o solo los asignados a la obra elegida).
 async function avisarComunicados(desde){
-  const s = await db.collection('comunicados').where('creadoEn', '>=', desde).get();
-  const nuevos = s.docs.filter(d => !d.data().avisado); if (!nuevos.length) return;
+  const [s1, s2] = await Promise.all([db.collection('comunicados').where('creadoEn', '>=', desde).get(), db.collection('comunicados').where('creadoServidor', '>=', new Date(Date.now() - 30 * 60000)).get()]);
+  const vistos = new Set(), nuevos = [...s1.docs, ...s2.docs].filter(d => !vistos.has(d.id) && vistos.add(d.id) && !d.data().avisado); if (!nuevos.length) return;
   const [av, maes] = await Promise.all([db.collection('avisos').where('rol', '==', 'maestro').get(), db.collection('maestros').get()]);
   const obrasDe = {}; maes.docs.forEach(d => { obrasDe[d.id] = d.data().obras || []; });
   for (const d of nuevos) {
@@ -39,8 +41,9 @@ async function avisarComunicados(desde){
 exports.avisoPedido = onSchedule({ schedule: 'every 1 minutes', timeZone: TZ, region: 'us-central1' }, async () => {
   const desde = new Date(Date.now() - 30 * 60000).toISOString();
   await avisarComunicados(desde);
-  const s = await db.collection('pedidos').where('creadoEn', '>=', desde).get();
-  const nuevos = s.docs.filter(d => !d.data().avisadoJefes); if (!nuevos.length) return;
+  // creadoServidor = hora en que llegó al servidor (un pedido hecho sin señal llega después); creadoEn queda para los antiguos.
+  const [s1, s2] = await Promise.all([db.collection('pedidos').where('creadoEn', '>=', desde).get(), db.collection('pedidos').where('creadoServidor', '>=', new Date(Date.now() - 30 * 60000)).get()]);
+  const vistos = new Set(), nuevos = [...s1.docs, ...s2.docs].filter(d => !vistos.has(d.id) && vistos.add(d.id) && !d.data().avisadoJefes); if (!nuevos.length) return;
   const av = await db.collection('avisos').where('rol', '==', 'jefe').get(), tokens = av.docs.map(d => d.data().token);
   for (const d of nuevos) {
     const p = d.data(), proy = p.obra ? await db.doc('proyectos/' + p.obra).get() : null;
@@ -71,6 +74,7 @@ exports.avisoAgenda = onSchedule({ schedule: '0 8,18 * * *', timeZone: TZ, regio
 
 exports.avisoNueve = onSchedule({ schedule: '0 9 * * 1-5', timeZone: TZ, region: 'us-central1' }, async () => {
   const hoy = hoySantiago(), anio = hoy.slice(0, 4), md = hoy.slice(5);
+  if (FERIADOS.has(hoy)) return;
   const [maes, proys, dias, manual, hist, avisos] = await Promise.all([
     db.collection('maestros').get(), db.collection('proyectos').get(),
     db.collectionGroup('dias').where('fecha', '==', hoy).get(),

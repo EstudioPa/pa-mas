@@ -3,7 +3,7 @@
 self.window = self;
 importScripts('/lib/firebase-app-compat.js', '/lib/firebase-messaging-compat.js', '/config.js');
 
-const VERSION = 'pa-v8';
+const VERSION = 'pa-v9';
 const BASE = ['/', '/index.html', '/config.js', '/pa-runtime.js', '/manifest.webmanifest', '/logo-blanco.png', '/logo-negro.jpg', '/logo-pa.png',
   '/icons/icon-192-v4.png', '/icons/icon-512-v4.png', '/lib/firebase-app-compat.js', '/lib/firebase-auth-compat.js',
   '/lib/firebase-firestore-compat.js', '/lib/firebase-storage-compat.js', '/lib/firebase-messaging-compat.js', '/lib/jsQR.js', '/lib/qrcode.js'];
@@ -44,6 +44,7 @@ try {
     firebase.initializeApp(self.PA_CONFIG.firebase);
     firebase.messaging().onBackgroundMessage(p => {
       const n = p.notification || p.data || {};
+      if (p.notification) return; // el aviso con «notification» ya lo muestra el teléfono; mostrarlo aquí lo duplicaba
       self.registration.showNotification(n.title || 'PA+', { body: n.body || '', icon: '/icons/icon-192-v4.png', badge: '/icons/icon-192-v4.png', data: { url: (p.data && p.data.url) || '/' } });
     });
   }

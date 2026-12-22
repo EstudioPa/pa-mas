@@ -192,8 +192,9 @@
     profiles: async ids => { const out = {}; await Promise.all((ids || []).slice(0, 100).map(async id => { try { const s = await fs.doc('perfiles/' + id).get(); if (s.exists) out[id] = s.data(); } catch (_) {} })); return out; }
   };
   const nsAssets = {
-    upload: async blob => {
-      const b = await achicar(blob), a = new Uint8Array(12); crypto.getRandomValues(a);
+    // Planos y renders se suben sin achicar (op.original) para que se lean bien.
+    upload: async (blob, op) => {
+      const b = op && op.original ? blob : await achicar(blob), a = new Uint8Array(12); crypto.getRandomValues(a);
       const id = Array.from(a, x => x.toString(16).padStart(2, '0')).join('');
       const ref = st.ref('a/' + id); await ref.put(b, { contentType: b.type || 'application/octet-stream' });
       const url = await ref.getDownloadURL(), img = /^image\//.test(b.type || '');
