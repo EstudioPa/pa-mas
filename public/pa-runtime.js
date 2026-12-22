@@ -151,7 +151,7 @@
   PA.activarAvisos = async () => {
     if (!('Notification' in window) || !firebase.messaging || !firebase.messaging.isSupported()) return 'no-soportado';
     const p = await Notification.requestPermission(); if (p !== 'granted') return 'rechazado';
-    const reg = swListo ? await swListo : undefined;
+    const reg = swListo ? await swListo : undefined; if (!reg) throw Object.assign(new Error('sin service worker'), { code: 'sin-sw' });
     const tok = await firebase.messaging().getToken({ vapidKey: CFG.vapidKey, serviceWorkerRegistration: reg || undefined });
     if (!tok) return 'error';
     // Un documento por celular/computador (antes era uno por cuenta y el último aparato pisaba al anterior).

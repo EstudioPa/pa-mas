@@ -1,7 +1,9 @@
 /* PA+ service worker: deja la app instalable, funciona con mala señal y sirve las fotos /_blob/<id>. */
+// config.js escribe en window.PA_CONFIG: en el service worker no hay window (sin esto el SW no se instalaba y los avisos no funcionaban).
+self.window = self;
 importScripts('/lib/firebase-app-compat.js', '/lib/firebase-messaging-compat.js', '/config.js');
 
-const VERSION = 'pa-v6';
+const VERSION = 'pa-v7';
 const BASE = ['/', '/index.html', '/config.js', '/pa-runtime.js', '/manifest.webmanifest', '/logo-blanco.png', '/logo-negro.jpg', '/logo-pa.png',
   '/icons/icon-192-v4.png', '/icons/icon-512-v4.png', '/lib/firebase-app-compat.js', '/lib/firebase-auth-compat.js',
   '/lib/firebase-firestore-compat.js', '/lib/firebase-storage-compat.js', '/lib/firebase-messaging-compat.js', '/lib/jsQR.js', '/lib/qrcode.js'];
