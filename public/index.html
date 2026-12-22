@@ -2621,7 +2621,7 @@ function epRaw(){ let c = null; if (epDocs[obraId]) c = epDocs[obraId]; if (!c) 
 function epSave(raw){ epDocs[obraId] = raw; try { localStorage.setItem('ep-' + obraId, JSON.stringify(raw)); } catch(_) {} try { db.collection('estadosPago').doc(obraId).set(Object.assign({}, raw, { actualizado: new Date().toISOString() })).catch(() => {}); } catch(_) {} }
 function epCfg(){
   const c = epRaw();
-  return { corte: c.corte || today(), n: c.n || '', modo: 'real', ant: Number(c.ant) || 0, antTxt: c.antTxt || '', ext: Number(c.ext) || 0, extTxt: c.extTxt || '', proy: c.conProy !== false ? (c.proy || {}) : {}, proyGuardada: c.proy || {}, meta: c.conProy !== false ? (Number(c.meta) || 0) : 0, metaGuardada: Number(c.meta) || 0, conProy: c.conProy !== false };
+  return { corte: c.corte || today(), n: c.n || '', modo: 'real', ant: Number(c.ant) || 0, antTxt: c.antTxt || '', ext: Number(c.ext) || 0, extTxt: c.extTxt || '', proy: c.conProy !== false ? (c.proy || {}) : {}, proyGuardada: c.proy || {}, meta: c.conProy !== false ? (Number(c.meta) || 0) : 0, proyM: c.conProy !== false ? (c.proyM || {}) : {}, metaGuardada: Number(c.meta) || 0, conProy: c.conProy !== false };
 }
 function epGuardar(){ try { epSave(({ corte: $('epCorte').value, n: $('epN').value, ant: String($('epAnt').value).replace(',', '.'), antTxt: $('epAntTxt').value, ext: numero($('epExt').value), extTxt: $('epExtTxt').value, meta: String($('epMeta').value).replace(',', '.'), proy: epCfg().proyGuardada, conProy: $('epConProy').checked })); } catch(_) {} renderRep(); }
 ['epCorte','epN','epMeta','epAnt','epAntTxt','epExt','epExtTxt','epConProy'].forEach(id => $(id).addEventListener('change', epGuardar));
@@ -2671,7 +2671,11 @@ function cruce(){
       w[k] = (w[k] || 0) + mat; w.J = (w.J || 0) + mo; wt += mat + mo; }
     for (const x of rend) if (w[x.k] && !x.real) { wt -= w[x.k]; w[x.k] = 0; }
     if (wt <= 0) { wt = 0; for (const x of rend) { w[x.k] = (x.k === 'K' || x.k === 'HON') ? 0 : x.real; wt += w[x.k]; } }
-    if (wt > 0) for (const x of rend) if (w[x.k]) { x.proy = Math.round(falta * w[x.k] / wt); proyTot += x.proy; }
+    // montos proyectados escritos a mano por el Jefe (proyM): quedan fijos y el resto de lo que falta se reparte entre los demás ítems
+    const pm = cfg.proyM || {}; let fij = 0;
+    for (const x of rend) if (pm[x.k] != null && x.k !== 'K' && x.k !== 'HON') { x.proy = Math.max(0, Math.round(Number(pm[x.k]) || 0)); x.fijo = true; fij += x.proy; proyTot += x.proy; if (w[x.k]) { wt -= w[x.k]; w[x.k] = 0; } }
+    const resto = Math.max(0, falta - fij);
+    if (wt > 0) for (const x of rend) if (w[x.k] && !x.fijo) { x.proy = Math.round(resto * w[x.k] / wt); proyTot += x.proy; }
   }
   for (const x of rend) x.total = x.real + x.proy;
   const rendido = realTot + proyTot;
@@ -2687,7 +2691,7 @@ function renderRep(){
   const pc = (v, t) => t ? (v / t * 100).toFixed(1).replace('.', ',') + ' %' : '—';
   $('repEp').innerHTML = `<div class="rcard"><div class="pct">Uso de lo pagado por el cliente al ${esc(fdate(c.cfg.corte))}</div>
 <div class="tbl" style="margin:0"><table style="min-width:680px"><thead><tr><th>Ítem</th><th>Gastado a hoy</th><th>Proyectado al corte</th><th>Total</th><th>% de su presupuesto</th><th>% del contrato</th></tr></thead><tbody>
-${c.rend.filter(x => x.total).map(x => `<tr><td>${esc(x.n)}</td><td>${clp(x.real)}</td><td>${x.proy ? clp(x.proy) : ''}</td><td>${clp(x.total)}</td><td>${pc(x.total, x.ppto)}</td><td>${pc(x.total, c.contrato)}</td></tr>`).join('')}
+${c.rend.filter(x => x.total).map(x => `<tr><td>${esc(x.n)}</td><td>${clp(x.real)}</td><td>${c.cfg.conProy && c.proyTot !== undefined && x.k !== 'K' && x.k !== 'HON' && c.cfg.meta > 0 ? `<input data-proym="${esc(x.k)}" inputmode="numeric" value="${x.proy ? Number(x.proy).toLocaleString('es-CL') : ''}" title="${x.fijo ? 'Monto escrito por ti (borra para volver al reparto automático)' : 'Reparto automático según la Gantt'}" style="height:32px;width:120px;text-align:right;padding:0 6px;${x.fijo ? 'font-weight:700' : ''}">` : x.proy ? clp(x.proy) : ''}</td><td>${clp(x.total)}</td><td>${pc(x.total, x.ppto)}</td><td>${pc(x.total, c.contrato)}</td></tr>`).join('')}
 </tbody><tfoot><tr><td>Total ejecutado</td><td>${clp(c.realTot)}</td><td>${c.proyTot ? clp(c.proyTot) : ''}</td><td>${clp(c.rendido)}</td><td></td><td>${pc(c.rendido, c.contrato)}</td></tr></tfoot></table></div>
 <div class="rrow"><span>Uso del pago anterior</span><b>${pc(c.rendido, c.cobrado)}</b></div>
 <div class="rrow"><span>Pagado por el cliente</span><b>${clp(c.cobrado)}</b></div>
@@ -2706,6 +2710,7 @@ ${c.total > 0 ? '<div class="acts" style="justify-content:flex-start"><button id
   const act = c.filas.filter(f => f.avance > 0 || c.cfg.proy[f.codigo] != null || (tMap[f.codigo] && tMap[f.codigo].durSem > 0 && tMap[f.codigo].inicioSem <= wCorte));
   const real = cod => Math.min(100, Number((tMap[cod] || {}).avance) || 0), prop = cod => c.cfg.conProy ? Math.max(real(cod), progGantt(tMap[cod], c.cfg.corte)) : real(cod);
   $('repGraf').innerHTML = !c.filas.length ? '<div class="pct">Esta obra no tiene partidas cargadas.</div>' : act.map(f => `<div class="cbar" style="grid-template-columns:minmax(0,1fr) 76px"><div><div style="font-size:13px">${esc(f.codigo + ' ' + f.nombre)}<span class="pct"> · ${c.cfg.proy[f.codigo] == null ? 'propuesto por la Gantt' : (epRaw().rep || []).includes(f.codigo) ? 'repartido (Gantt ' + prop(f.codigo) + ' %)' : 'lo cambiaste tú (Gantt ' + prop(f.codigo) + ' %)'}</span></div><span class="bar"><i style="width:${f.avance}%"></i></span></div><input data-proy="${esc(f.codigo)}" inputmode="numeric" value="${f.avance}" aria-label="Avance de ${esc(f.codigo)} al corte (%)" style="height:36px;text-align:right;padding:0 8px"></div>`).join('') + '<div class="pct">La app propone el avance de cada partida según la carta Gantt a la fecha de corte. Si en obra van más adelante o más atrás, escribe el % en la casilla y queda guardado. Para volver a lo de la Gantt, borra el número.</div><div class="two" style="margin-top:10px;align-items:end"><div class="f"><label for="epMetaAv">Avance total al que quieres llegar (%)</label><input id="epMetaAv" inputmode="decimal" placeholder="Hoy ' + String(c.pct.toFixed(1)).replace('.', ',') + '"></div><button type="button" class="btn sm" id="epRepartir">Repartir entre las partidas</button></div><div class="pct">Reparte ese % entre las partidas que propone la Gantt, en proporción a lo que llevan. Las que escribiste a mano (como A.1 o A.2) y las que dejes en 0 (por ejemplo fitting o electricidad si aún no las ocupas) no se tocan. Después puedes cambiar cualquier casilla.</div>';
+  document.querySelectorAll('#repEp [data-proym]').forEach(inp => inp.onchange = () => { const raw = JSON.parse(JSON.stringify(epRaw())); raw.proyM = raw.proyM || {}; const k = inp.dataset.proym, v = String(inp.value).replace(/\./g, '').trim(); if (v === '') delete raw.proyM[k]; else raw.proyM[k] = Math.max(0, Number(v.replace(',', '.')) || 0); raw.conProy = true; epSave(raw); renderRep(); });
   $('repGraf').querySelectorAll('[data-proy]').forEach(inp => inp.onchange = () => { const raw = JSON.parse(JSON.stringify(epRaw())); raw.proy = raw.proy || {}; raw.rep = (raw.rep || []).filter(x => x !== inp.dataset.proy); const cod = inp.dataset.proy, v = String(inp.value).trim(); if (v === '' || Number(v) === prop(cod)) delete raw.proy[cod]; else { raw.proy[cod] = Math.max(0, Math.min(100, Number(v) || 0)); raw.conProy = true; } epSave(raw); renderRep(); });
   const rb = $('epRepartir'); if (rb) rb.onclick = () => {
     const meta = Number(String($('epMetaAv').value).replace(',', '.')); if (!(meta > 0)) { $('epMetaAv').focus(); return; }
