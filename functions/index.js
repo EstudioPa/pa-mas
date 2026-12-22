@@ -51,6 +51,24 @@ exports.avisoPedido = onSchedule({ schedule: 'every 1 minutes', timeZone: TZ, re
   }
 });
 
+// Agenda: 18:00 avisa lo de mañana; 8:00 avisa lo de hoy (con la hora). A los Jefes siempre; a los maestros si para == 'todos'.
+exports.avisoAgenda = onSchedule({ schedule: '0 8,18 * * *', timeZone: TZ, region: 'us-central1' }, async () => {
+  const hoy = hoySantiago(), hora = Number(new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', hour12: false }).format(new Date()));
+  const manana = new Date(hoy + 'T12:00:00Z'); manana.setUTCDate(manana.getUTCDate() + 1);
+  const esTarde = hora >= 12, dia = esTarde ? manana.toISOString().slice(0, 10) : hoy, campo = esTarde ? 'avisoDiaAntes' : 'avisoManana';
+  const s = await db.collection('agenda').where('fecha', '==', dia).get(); const ev = s.docs.filter(d => !d.data()[campo]); if (!ev.length) return;
+  const [av, maes, proys] = await Promise.all([db.collection('avisos').get(), db.collection('maestros').get(), db.collection('proyectos').get()]);
+  const obrasDe = {}; maes.docs.forEach(d => { obrasDe[d.id] = d.data().obras || []; });
+  const nom = {}; proys.docs.forEach(d => { nom[d.id] = d.data().nombre || d.id; });
+  const avs = av.docs.map(d => d.data());
+  for (const d of ev) {
+    const a = d.data();
+    const tk = avs.filter(x => x.rol === 'jefe' || (a.para === 'todos' && x.rol === 'maestro' && (!a.obra || (obrasDe[x.maestroId] || []).includes(a.obra)))).map(x => x.token);
+    await d.ref.set({ [campo]: new Date().toISOString() }, { merge: true });
+    await enviar(tk, 'PA+ · Agenda ' + (esTarde ? 'de mañana' : 'de hoy'), (a.hora ? a.hora + ' · ' : '') + a.titulo + (a.obra ? ' · ' + (nom[a.obra] || a.obra) : ''));
+  }
+});
+
 exports.avisoNueve = onSchedule({ schedule: '0 9 * * 1-5', timeZone: TZ, region: 'us-central1' }, async () => {
   const hoy = hoySantiago(), anio = hoy.slice(0, 4), md = hoy.slice(5);
   const [maes, proys, dias, manual, hist, avisos] = await Promise.all([

@@ -726,6 +726,22 @@ Subir factura
 </form>
 </dialog>
 
+<dialog id="dlgAg">
+<form class="dlg" id="frmAg" method="dialog">
+<h3>Agenda</h3>
+<div class="f"><label for="agDice">Dilo o escríbelo como lo dirías</label><textarea id="agDice" rows="2" placeholder="Ej: Reunión con el cliente de Montero el jueves a las 10 y media"></textarea></div>
+<div style="display:flex;gap:8px;align-items:center;margin:-4px 0 10px"><button type="button" id="agMic" class="btn alt">🎤 Dictar</button><span class="pct" id="agMicTxt">También puedes usar el micrófono del teclado.</span></div>
+<div class="f"><label for="agTit">Qué</label><input id="agTit" maxlength="120" required></div>
+<div class="two"><div class="f"><label for="agFecha">Día</label><input id="agFecha" type="date" required></div><div class="f"><label for="agHora">Hora (opcional)</label><input id="agHora" type="time"></div></div>
+<div class="two"><div class="f"><label for="agPara">Avisar a</label><select id="agPara"><option value="jefes">Solo a los Jefes</option><option value="todos">Jefes y maestros</option></select></div><div class="f"><label for="agObra">Obra (opcional)</label><select id="agObra"></select></div></div>
+<p class="pct" style="margin:0 0 6px">Les llega un aviso al celular el día antes (18:00) y la mañana del día (8:00) con la hora.</p>
+<div id="agSt" class="status" role="status"></div>
+<div class="acts"><button type="button" id="agCancel" class="btn alt">Cerrar</button><button type="submit" class="btn">Guardar en la agenda</button></div>
+<h4 style="margin:16px 0 6px">Próximos</h4>
+<div id="agLista" class="abonos"></div>
+</form>
+</dialog>
+
 <dialog id="dlgCom">
 <form class="dlg" id="frmCom" method="dialog">
 <h3>Comunicado a los maestros</h3>
@@ -1898,10 +1914,70 @@ $('frmCD').onsubmit = async e => {
 // ---------- Asistencia en el inicio (solo jefe) ----------
 let hAsisF = '', hAsisSig = '';
 function avisosPendientes(){ if (!window.PA || !PA.estadoAvisos) return false; const e = PA.estadoAvisos(); return e === 'default' || (e === 'granted' && !(PA.avisosRegistrados && PA.avisosRegistrados())); }
-let avisoRes = '', comunicados = [];
+let avisoRes = '', comunicados = [], agenda = [];
+// Agenda: reuniones, llegadas de material, etc. Avisos: el día antes 18:00 y la mañana del día 8:00 (función avisoAgenda).
+// Lee frases como «reunión con el cliente de Montero el jueves a las 10 y media» → { titulo, fecha, hora }.
+function leerAgenda(txt, ahora){
+  ahora = ahora || new Date();
+  const NUM = { una: 1, uno: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, once: 11, doce: 12, trece: 13, catorce: 14, quince: 15, veinte: 20, treinta: 30 };
+  const MES = { enero: 1, febrero: 2, marzo: 3, abril: 4, mayo: 5, junio: 6, julio: 7, agosto: 8, septiembre: 9, setiembre: 9, octubre: 10, noviembre: 11, diciembre: 12 };
+  const DIA = { domingo: 0, lunes: 1, martes: 2, miercoles: 3, jueves: 4, viernes: 5, sabado: 6 };
+  const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const base = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate());
+  let t = ' ' + String(txt || '').replace(/\s+/g, ' ').trim() + ' ';
+  let n = t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const quitar = (re) => { const m = n.match(re); if (!m) return null; const i = m.index; t = t.slice(0, i) + ' '.repeat(m[0].length) + t.slice(i + m[0].length); n = n.slice(0, i) + ' '.repeat(m[0].length) + n.slice(i + m[0].length); return m; };
+  const num = w => /^\d+$/.test(w) ? Number(w) : NUM[w];
+  let fecha = null, hora = '';
+  let m;
+  // hora
+  const W = '(\\d{1,2}|una|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce)';
+  if ((m = quitar(new RegExp(' (?:a las |a la |tipo |como a las |cerca de las |desde las )?(\\d{1,2})[:.h](\\d{2})(?: (?:hrs|horas|h))?(?: de la (manana|tarde|noche))? ')))) { let h = Number(m[1]); if (m[3] && m[3] !== 'manana' && h < 12) h += 12; hora = String(h).padStart(2, '0') + ':' + m[2]; }
+  else if ((m = quitar(new RegExp(' (?:a las |a la |tipo |como a las |cerca de las |desde las )' + W + '(?: (y media|y cuarto|menos cuarto|y (\\d{1,2}|diez|quince|veinte|treinta)))?(?: (?:hrs|horas|h))?(?: (?:de la |en la |por la )(manana|tarde|noche)| (am|pm))? ')))) {
+    let h = num(m[1]), mi = 0; if (m[2] === 'y media') mi = 30; else if (m[2] === 'y cuarto') mi = 15; else if (m[2] === 'menos cuarto') { h -= 1; mi = 45; } else if (m[3]) mi = num(m[3]);
+    const p = m[4] || m[5]; if ((p === 'tarde' || p === 'noche' || p === 'pm') && h < 12) h += 12; else if (!p && h >= 1 && h <= 7) h += 12; // «a las 3» = 15:00
+    hora = String(h).padStart(2, '0') + ':' + String(mi).padStart(2, '0'); }
+  else quitar(/ (?:en la |por la |de la )(?:manana|tarde) /);
+  // fecha
+  if ((m = quitar(/ (?:el |este |para el )?(\d{1,2})[\/-](\d{1,2})(?:[\/-](\d{2,4}))? /))) { let y = m[3] ? Number(m[3].length === 2 ? '20' + m[3] : m[3]) : base.getFullYear(); const d = new Date(y, Number(m[2]) - 1, Number(m[1])); if (!m[3] && d < base) d.setFullYear(y + 1); fecha = d; }
+  else if ((m = quitar(/ (?:el |este |para el )?(?:(?:lunes|martes|miercoles|jueves|viernes|sabado|domingo) )?(\d{1,2}|primero) de (enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)(?: de (\d{4}))? /))) { const dd = m[1] === 'primero' ? 1 : Number(m[1]); let y = m[3] ? Number(m[3]) : base.getFullYear(); const d = new Date(y, MES[m[2]] - 1, dd); if (!m[3] && d < base) d.setFullYear(y + 1); fecha = d; }
+  else if ((m = quitar(/ pasado manana /))) { fecha = new Date(base); fecha.setDate(fecha.getDate() + 2); }
+  else if ((m = quitar(/ (?:para )?(?:hoy|esta tarde|esta manana|esta noche) /))) { fecha = new Date(base); }
+  else if ((m = quitar(/ (?:para )?manana(?= )/))) { fecha = new Date(base); fecha.setDate(fecha.getDate() + 1); }
+  else if ((m = quitar(/ (?:el |este |para el |el proximo |el otro )?(lunes|martes|miercoles|jueves|viernes|sabado|domingo)(?: (\d{1,2}))?(?: (?:proximo|que viene))? /))) {
+    if (m[2]) { const dd = Number(m[2]); const d = new Date(base.getFullYear(), base.getMonth(), dd); if (d < base) d.setMonth(d.getMonth() + 1); fecha = d; }
+    else { const d = new Date(base); let k = (DIA[m[1]] - d.getDay() + 7) % 7; if (k === 0 || /proximo|que viene|otro/.test(m[0])) k = k || 7; d.setDate(d.getDate() + k); fecha = d; } }
+  else if ((m = quitar(/ (?:el |para el )(\d{1,2}) /))) { const dd = Number(m[1]); const d = new Date(base.getFullYear(), base.getMonth(), dd); if (d < base) d.setMonth(d.getMonth() + 1); fecha = d; }
+  let titulo = t.replace(/\s+/g, ' ').replace(/^\s*(?:agenda(?:r)?|anota(?:r)?|recu[eé]rda(?:me)?|pon(?:er)?|agrega(?:r)?)\s+(?:que\s+|una\s+|un\s+)?/i, '').replace(/\s+(?:el|la|a|para|de)\s*$/i, '').trim();
+  titulo = titulo.charAt(0).toUpperCase() + titulo.slice(1);
+  return { titulo, fecha: fecha ? iso(fecha) : '', hora };
+}
+const AGSEM = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+const agDia = f => { const h = today(), d = new Date(f + 'T12:00'); const m = new Date(h + 'T12:00'); m.setDate(m.getDate() + 1); const man = m.toISOString().slice(0, 10); return f === h ? 'Hoy' : f === man ? 'Mañana' : AGSEM[d.getDay()] + ' ' + fdate(f).slice(0, 5); };
+const agProx = () => agenda.filter(a => a.fecha >= today()).sort((a, b) => (a.fecha + (a.hora || '00:00')).localeCompare(b.fecha + (b.hora || '00:00')));
+function agProxTxt(){ const a = agProx()[0]; return a ? agDia(a.fecha) + (a.hora ? ' ' + a.hora : '') + ' · ' + a.titulo : 'Reuniones y llegadas'; }
+function agHtml(soloTodos){ const h = today(), m = new Date(h + 'T12:00'); m.setDate(m.getDate() + 1); const man = m.toISOString().slice(0, 10);
+  return agProx().filter(a => (a.fecha === h || a.fecha === man) && (!soloTodos || a.para === 'todos')).map(a => `<div class="aviso" style="grid-column:1/-1;margin:0 0 12px;display:block"><b>📅 ${esc(agDia(a.fecha))}${a.hora ? ' ' + esc(a.hora) : ''}</b> · ${esc(a.titulo)}${a.obra ? ' · ' + esc(nombres()[a.obra] || a.obra) : ''}</div>`).join(''); }
+function pintaAgLista(){ const n = nombres(); setHTML($('agLista'), agProx().slice(0, 30).map(a => `<div class="abono" style="display:block"><b>${esc(agDia(a.fecha))}${a.hora ? ' · ' + esc(a.hora) : ''}</b> ${esc(a.titulo)}<br><span class="pct">${a.para === 'todos' ? 'Jefes y maestros' : 'Solo Jefes'}${a.obra ? ' · ' + esc(n[a.obra] || a.obra) : ''}</span> <button type="button" class="btn alt" data-agdel="${esc(a.id)}" style="padding:2px 10px;font-size:12px;margin-left:6px">Borrar</button></div>`).join('') || '<div class="pct">No hay nada agendado.</div>'); }
+function agLeer(){ const r = leerAgenda($('agDice').value); if (r.titulo) $('agTit').value = r.titulo; if (r.fecha) $('agFecha').value = r.fecha; $('agHora').value = r.hora || ''; }
+function abrirAg(){ const n = nombres(); $('agObra').innerHTML = '<option value="">—</option>' + Object.keys(n).filter(k => !(proyectos[k] || {}).terminada).map(k => `<option value="${esc(k)}">${esc(n[k])}</option>`).join(''); ['agDice', 'agTit', 'agHora'].forEach(k => $(k).value = ''); $('agFecha').value = today(); $('agPara').value = 'jefes'; $('agSt').textContent = ''; pintaAgLista(); $('dlgAg').showModal(); }
+$('agDice').addEventListener('input', agLeer);
+$('agCancel').onclick = () => $('dlgAg').close();
+let agRec = null;
+$('agMic').onclick = () => { const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) { $('agMicTxt').textContent = 'Este teléfono no deja dictar aquí: toca la caja de texto y usa el 🎤 del teclado.'; $('agDice').focus(); return; }
+  if (agRec) { agRec.stop(); return; } agRec = new SR(); agRec.lang = 'es-CL'; agRec.interimResults = true; $('agMic').textContent = '⏹ Listo'; $('agMicTxt').textContent = 'Escuchando…';
+  agRec.onresult = e => { $('agDice').value = Array.from(e.results).map(r => r[0].transcript).join(' '); agLeer(); };
+  agRec.onerror = e => { $('agMicTxt').textContent = 'No se pudo dictar (' + e.error + '). Usa el 🎤 del teclado.'; };
+  agRec.onend = () => { agRec = null; $('agMic').textContent = '🎤 Dictar'; if ($('agMicTxt').textContent === 'Escuchando…') $('agMicTxt').textContent = 'Revisa que esté bien y guarda.'; };
+  try { agRec.start(); } catch (_) { agRec = null; } };
+$('frmAg').onsubmit = async e => { e.preventDefault(); const t = $('agTit').value.trim(), f = $('agFecha').value; if (!t || !f) { $('agSt').textContent = 'Falta qué o el día.'; return; }
+  try { await db.collection('agenda').doc().set({ titulo: t.slice(0, 120), fecha: f, hora: $('agHora').value || '', para: $('agPara').value, obra: $('agObra').value || '', dicho: $('agDice').value.trim().slice(0, 300), creadoEn: new Date().toISOString() });
+    $('agSt').textContent = 'Guardado: ' + agDia(f) + ($('agHora').value ? ' ' + $('agHora').value : '') + ' · ' + t; ['agDice', 'agTit', 'agHora'].forEach(k => $(k).value = ''); } catch (_) { $('agSt').textContent = 'No se pudo guardar.'; } };
+$('agLista').onclick = async e => { const b = e.target.closest('[data-agdel]'); if (!b) return; if (b.dataset.ok !== '1') { b.dataset.ok = '1'; b.textContent = '¿Seguro?'; return; } try { await db.doc('agenda/' + b.dataset.agdel).delete(); } catch (_) {} };
+
 // Comunicados: el Jefe escribe, los maestros los ven arriba en su inicio por 3 días y les llega aviso al celular (función avisoPedido).
 const comVigentes = () => { const lim = new Date(Date.now() - 3 * 864e5).toISOString(); return comunicados.filter(c => String(c.creadoEn) >= lim && (!c.obra || c.obra === obraId || misObras().includes(c.obra))).slice(0, 3); };
-function comHtml(){ return comVigentes().map(c => `<div class="aviso" style="grid-column:1/-1;font-size:16px;display:block"><b>📢 Comunicado del Jefe · ${esc(fdate(String(c.creadoEn).slice(0, 10)))}</b><br>${esc(c.texto)}</div>`).join(''); }
+function comHtml(){ return agHtml(true) + comVigentes().map(c => `<div class="aviso" style="grid-column:1/-1;font-size:16px;display:block"><b>📢 Comunicado del Jefe · ${esc(fdate(String(c.creadoEn).slice(0, 10)))}</b><br>${esc(c.texto)}</div>`).join(''); }
 function pintaComLista(){ const n = nombres(); setHTML($('comLista'), comunicados.slice(0, 15).map(c => `<div class="abono" style="display:block"><span class="pct">${esc(fdate(String(c.creadoEn).slice(0, 10)))} · ${c.obra ? esc(n[c.obra] || c.obra) : 'Todos los maestros'}${c.avisado ? ' · aviso enviado' : ' · enviando aviso…'}</span><br>${esc(c.texto)} <button type="button" class="btn alt" data-comdel="${esc(c.id)}" style="padding:2px 10px;font-size:12px;margin-left:6px">Borrar</button></div>`).join('') || '<div class="pct">Todavía no hay comunicados.</div>'); }
 function abrirCom(){ const n = nombres(); $('comObra').innerHTML = '<option value="">Todos los maestros</option>' + Object.keys(n).filter(k => !(proyectos[k] || {}).terminada).map(k => `<option value="${esc(k)}">Solo ${esc(n[k])}</option>`).join(''); $('comTxt').value = ''; $('comSt').textContent = ''; pintaComLista(); $('dlgCom').showModal(); }
 $('comCancel').onclick = () => $('dlgCom').close();
@@ -1964,10 +2040,10 @@ function renderHome(){
   const anioHoy = String(new Date().getFullYear()), ofL = esSocio ? ofLineas() : [], ofAn = ofL.filter(l => String(l.f).startsWith(anioHoy)), ofTotA = ofAn.reduce((a,l) => a + (Number(l.m)||0), 0);
   renderHomeAsis();
   if (esSocio) { const hoyF = today(), actM = maestrosAll.filter(m => !m.baja), fueH = actM.filter(m => { const x = asisEstado(m, hoyF); return x && (x.k === 'ok' || x.k === 'md'); }).length;
-    setHTML($('hNav'), [['obras', 'Obras', ks.length + (ks.length === 1 ? ' en marcha' : ' en marcha')], ['maestros', 'Maestros', actM.length ? fueH + ' de ' + actM.length + ' fueron hoy' : 'Agregar maestros'], ['factura', 'Subir factura', 'Foto o archivo'], ['oficina', 'Gastos de oficina', 'Sueldos, contador, oficina'], ['comunicados', 'Comunicados', 'Aviso a los maestros'], ['caja', 'Finanzas', 'Caja del estudio: nuestra, obras, invertida'], ['contador', 'Contador', 'Reporte del mes y documentos'], ['terminadas', 'Obras terminadas', termK.length + ' en el historial'], ['importar', 'Traer datos', 'Desde la app anterior']].filter(x => (x[0] !== 'terminadas' || termK.length) && (x[0] !== 'importar' || (window.PA && PA.rol === 'jefe'))).map(([k, t, sub], i) => `<button type="button" class="hnv" style="--i:${i}" data-hn="${k}"><b>${esc(t)}</b><span>${esc(sub)}</span></button>`).join('')); }
+    setHTML($('hNav'), [['obras', 'Obras', ks.length + (ks.length === 1 ? ' en marcha' : ' en marcha')], ['maestros', 'Maestros', actM.length ? fueH + ' de ' + actM.length + ' fueron hoy' : 'Agregar maestros'], ['factura', 'Subir factura', 'Foto o archivo'], ['oficina', 'Gastos de oficina', 'Sueldos, contador, oficina'], ['agenda', 'Agenda', agProxTxt()], ['comunicados', 'Comunicados', 'Aviso a los maestros'], ['caja', 'Finanzas', 'Caja del estudio: nuestra, obras, invertida'], ['contador', 'Contador', 'Reporte del mes y documentos'], ['terminadas', 'Obras terminadas', termK.length + ' en el historial'], ['importar', 'Traer datos', 'Desde la app anterior']].filter(x => (x[0] !== 'terminadas' || termK.length) && (x[0] !== 'importar' || (window.PA && PA.rol === 'jefe'))).map(([k, t, sub], i) => `<button type="button" class="hnv" style="--i:${i}" data-hn="${k}"><b>${esc(t)}</b><span>${esc(sub)}</span></button>`).join('')); }
   else if ($('hNav').innerHTML) $('hNav').innerHTML = '';
   const avA = esSocio ? avisosAvance() : [], sinF = esSocio ? sinFirmar9() : [];
-  setHTML($('hAvisos'), (avisosPendientes() || avisoRes ? '<div class="aviso" style="margin:0 0 12px"><span>🔔 ' + (avisoRes ? esc(avisoRes) : 'Activa los avisos en este teléfono para saber de pedidos de material y quién no ha marcado a las 9.') + '</span>' + (avisosPendientes() ? '<button data-avact="1">Activar avisos</button>' : '') + '</div>' : '') + (sinF.length ? `<div class="aviso" style="margin:0 0 12px;background:#fbe3dc;border-color:#e08a7a"><span>⏰ <b>Son más de las 9 y ${sinF.length === 1 ? 'no ha marcado' : 'no han marcado'}:</b> ${sinF.map(m => esc(m.nombre)).join(', ')}.</span><button data-avsin="1">Ver asistencia</button></div>` : '') + avA.map(x => `<div class="aviso" style="margin:0 0 12px"><span><b>${esc(x.nom)}:</b> ${x.nunca ? 'todavía no subes un estado de avance' : 'hace ' + x.dias + ' días que no subes un estado de avance'}. Toca para subirlo.</span><button data-avinf="${esc(x.k)}">Subir avance</button></div>`).join(''));
+  setHTML($('hAvisos'), (esSocio ? agHtml(false) : '') + (avisosPendientes() || avisoRes ? '<div class="aviso" style="margin:0 0 12px"><span>🔔 ' + (avisoRes ? esc(avisoRes) : 'Activa los avisos en este teléfono para saber de pedidos de material y quién no ha marcado a las 9.') + '</span>' + (avisosPendientes() ? '<button data-avact="1">Activar avisos</button>' : '') + '</div>' : '') + (sinF.length ? `<div class="aviso" style="margin:0 0 12px;background:#fbe3dc;border-color:#e08a7a"><span>⏰ <b>Son más de las 9 y ${sinF.length === 1 ? 'no ha marcado' : 'no han marcado'}:</b> ${sinF.map(m => esc(m.nombre)).join(', ')}.</span><button data-avsin="1">Ver asistencia</button></div>` : '') + avA.map(x => `<div class="aviso" style="margin:0 0 12px"><span><b>${esc(x.nom)}:</b> ${x.nunca ? 'todavía no subes un estado de avance' : 'hace ' + x.dias + ' días que no subes un estado de avance'}. Toca para subirlo.</span><button data-avinf="${esc(x.k)}">Subir avance</button></div>`).join(''));
   const sig = JSON.stringify([rol, datos, term, asignLoaded, solMia, ofL.length, ofTotA, today(), honMesOn, honDocs]); if (sig === homeSig) return; homeSig = sig;
   const hora = new Date().getHours();
   $('hTit').innerHTML = '¿A qué <em>obra</em> vamos hoy?'; pintaHoy();
@@ -2013,6 +2089,7 @@ $('frmCaja').onsubmit = async ev => { ev.preventDefault(); const monto = Number(
   try { if (cajaEdit) await db.doc('caja/' + cajaEdit.id).set(d); else await db.collection('caja').add(Object.assign({ creado: d.actualizado }, d)); $('dlgCajaM').close(); } catch (e) { $('cmSt').textContent = 'No se pudo guardar: ' + e.message; } };
 $('hNav').onclick = e => { const b = e.target.closest('[data-hn]'); if (!b) return; const k = b.dataset.hn;
   if (k === 'comunicados') { abrirCom(); return; }
+  if (k === 'agenda') { abrirAg(); return; }
   if (k === 'caja') { abrirCaja(); return; }
   if (k === 'importar') { if (window.PA && PA.abrirImportar) PA.abrirImportar(); return; }
   if (k === 'factura') { openDlg(null); return; }
@@ -3081,6 +3158,7 @@ render();
   if (dueno) { db.collection('maestros').onSnapshot(s => { maestrosAll = s.docs.map(d => Object.assign({ id: d.id }, d.data())); subAsis(); render(); }, () => {}); db.collection('asistenciaManual').onSnapshot(s => { asisManual = s.docs.map(d => Object.assign({ id: d.id }, d.data())); render(); }, () => {}); }
   db.collection('tareas').onSnapshot(s => { tareasAll = s.docs.map(d => Object.assign({ id: d.id }, d.data())); if (!s.metadata.fromCache) tareasLoaded = true; render(); }, () => { tareasLoaded = true; render(); });
   db.collection('planos').onSnapshot(s => { docsAll = s.docs.map(d => Object.assign({ id: d.id }, d.data())); if (!s.metadata.fromCache) docsLoaded = true; render(); }, () => { docsLoaded = true; render(); });
+  (window.PA && PA.rol === 'jefe' ? db.collection('agenda') : db.collection('agenda').where('para', '==', 'todos')).onSnapshot(s => { agenda = s.docs.map(d => Object.assign({ id: d.id }, d.data())); homeSig = ''; try { renderHome(); renderMh(); if ($('dlgAg').open) pintaAgLista(); } catch (_) {} }, () => {});
   db.collection('comunicados').orderBy('creadoEn', 'desc').limit(30).onSnapshot(s => { comunicados = s.docs.map(d => Object.assign({ id: d.id }, d.data())); try { renderMh(); if ($('dlgCom').open) pintaComLista(); } catch (_) {} }, () => {});
   db.collection('pedidos').onSnapshot(s => { pedidosAll = s.docs.map(d => Object.assign({ id: d.id }, d.data())); if (!s.metadata.fromCache) pedidosLoaded = true; render(); }, () => { pedidosLoaded = true; render(); });
   if (!dueno) { loaded = true; render(); return; }

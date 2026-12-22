@@ -26,6 +26,8 @@ service cloud.firestore {
     match /pedidos/{id}      { allow read, write: if autorizado(); }
     // Comunicados del Jefe a los maestros: todos los autorizados leen; solo el Jefe escribe (catch-all).
     match /comunicados/{id}  { allow read: if autorizado(); }
+    // Agenda: los maestros solo leen lo marcado «Jefes y maestros».
+    match /agenda/{id}       { allow read: if autorizado() && resource.data.para == 'todos'; }
     match /perfiles/{id}     { allow read: if autorizado(); allow write: if yo(id) || jefe(); }
 
     match /firmas/{id}         { allow read: if autorizado(); allow write: if (yo(id) && autorizado()) || jefe(); }
