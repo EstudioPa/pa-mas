@@ -145,14 +145,14 @@ async function volcar(){
   const nomM = {}; maes.docs.forEach(m => { nomM[m.id] = m.data().nombre || m.id; });
   const nomO = {}; proys.docs.forEach(p => { nomO[p.id] = p.data().nombre || p.id; });
   const filas = [['tipo', 'id', 'fecha', 'obra', 'n_factura', 'detalle', 'monto', 'proveedor', 'categoria', 'partida', 'maestro', 'asistencia', 'entrada', 'salida', 'cargado']];
-  gas.docs.forEach(g => { const x = g.data(); filas.push([x.categoria === 'J' ? 'pago_maestro' : 'gasto', g.id, x.fecha || '', nomO[x.obra] || x.obra || '', x.nFactura || '', x.descripcion || '', Number(x.monto) || 0, x.proveedor || '', x.categoria || '', x.partida || '', x.maestro ? (nomM[x.maestro] || x.maestro) : '', '', '', '', x.creadoEn || '']); });
+  gas.docs.forEach(g => { const x = g.data(); filas.push([(x.categoria === 'J' ? 'pago_maestro' : 'gasto') + (x.porPagar ? '_por_pagar' : ''), g.id, x.fecha || '', nomO[x.obra] || x.obra || '', x.nFactura || '', x.descripcion || '', Number(x.monto) || 0, x.proveedor || '', x.categoria || '', x.partida || '', x.maestro ? (nomM[x.maestro] || x.maestro) : '', '', '', '', x.creadoEn || '']); });
   ing.docs.forEach(g => { const x = g.data(); filas.push(['abono', g.id, x.fecha || '', nomO[x.obra] || x.obra || '', '', x.nota || '', Number(x.monto) || 0, '', '', '', '', '', '', '', x.creadoEn || '']); });
   man.docs.forEach(g => { const x = g.data(); if (!x.presente && !x.ausente) return; filas.push(['asistencia', g.id, x.fecha || '', nomO[x.obra] || x.obra || '', '', 'marcado por el Jefe', '', '', '', '', nomM[x.maestro] || x.maestro || '', x.codigo || (x.ausente ? 'X' : '✓'), '', '', x.marcadoEn || '']); });
   dias.docs.forEach(g => { if (g.ref.parent.parent.parent.id !== 'asistencia') return; const x = g.data(), m = porUid[g.ref.parent.parent.id] || {}; filas.push(['asistencia', g.id, x.fecha || '', nomO[x.obra] || x.obra || '', '', 'marcó en su celular', '', '', '', '', m.nombre || x.nombre || '', x.entrada ? '✓' : '', x.entrada ? String(x.entrada.hora || x.entrada.t || x.entrada).slice(0, 25) : '', x.salida ? String(x.salida.hora || x.salida.t || x.salida).slice(0, 25) : '', '']); });
   // Totales de cada obra en curso (todo el historial), para cuadrar con la planilla.
   const [gTodos, iTodos, hist] = await Promise.all([db.collection('gastos').get(), db.collection('ingresos').get(), db.collection('historial').get()]);
   const tot = {}; const t = o => (tot[o] = tot[o] || { mat: 0, mo: 0, ab: 0 });
-  gTodos.docs.forEach(g => { const x = g.data(); if (!x.obra) return; t(x.obra)[x.categoria === 'J' ? 'mo' : 'mat'] += Number(x.monto) || 0; });
+  gTodos.docs.forEach(g => { const x = g.data(); if (!x.obra || x.porPagar) return; t(x.obra)[x.categoria === 'J' ? 'mo' : 'mat'] += Number(x.monto) || 0; });
   iTodos.docs.forEach(g => { const x = g.data(); if (x.obra) t(x.obra).ab += Number(x.monto) || 0; });
   hist.docs.forEach(h => { const x = h.data(), o = x.obra || h.id.split('--')[0]; (x.g || []).forEach(l => { t(o)[l.c === 'J' ? 'mo' : 'mat'] += Number(l.m) || 0; }); (x.i || []).forEach(l => { t(o).ab += Number(l.m) || 0; }); });
   const totales = Object.keys(tot).filter(o => !proys.docs.some(p => p.id === o && p.data().terminada)).sort().map(o => ['total_obra', o, hoy, nomO[o] || o, '', 'materiales | mano de obra | abonos', tot[o].mat, tot[o].mo, '', '', '', '', '', String(tot[o].ab), '']);
