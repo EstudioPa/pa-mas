@@ -225,7 +225,7 @@ body.cliente.arq #tAva,body.cliente.arq #tLib,body.cliente.arq #tPen{display:non
 .asi .big{display:flex;gap:10px;flex-wrap:wrap}.asi .big .btn{flex:1 1 180px;height:60px;font-size:17px}
 .asi .ok{color:light-dark(#166534,#86efac);font-weight:600}
 .mae{background:var(--card);border-radius:12px;padding:12px 14px;display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
-.psd{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;flex:1 1 100%}.psd button{border:0;border-radius:8px;background:var(--track);color:var(--ink);padding:6px 2px;min-height:50px;font-size:13px;line-height:1.25}.psd button:disabled{opacity:.55}.psd button b{display:block;font-size:13px}.psd .fal{background:var(--warn);color:var(--warnInk)}.psd .cor{outline:2px solid var(--acc);outline-offset:-2px}
+.psd{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;flex:1 1 100%}.psd button{border:0;border-radius:8px;background:var(--track);color:var(--ink);padding:6px 2px;min-height:50px;font-size:13px;line-height:1.25}.psd button:disabled{opacity:.55}.psd button b{display:block;font-size:13px}.psd button b.tx{font-size:10.5px}.psd .fal{background:var(--warn);color:var(--warnInk)}.psd .cor{outline:2px solid var(--acc);outline-offset:-2px}
 .mae .n{font-weight:700}.mae .s{font-size:13px;color:var(--mute);display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .firmita{height:34px;width:auto;background:#fff;border-radius:6px;vertical-align:middle}
 .chks{display:grid;gap:4px}.chks label{display:flex;gap:8px;align-items:center;min-height:40px;font-weight:500}
@@ -479,7 +479,7 @@ table.ahc{width:auto!important;border-collapse:separate;border-spacing:2px}table
 <div class="tools"><input id="asiFecha" type="date" aria-label="Día" style="flex:0 1 180px"><span class="pct">Marca a cada maestro una vez y elige en qué obra estuvo.</span></div>
 <div id="asiDia" class="list" style="margin-bottom:10px"></div>
 <h2 id="psH">Pago semanal</h2>
-<p class="pct" style="margin-top:-4px">Horas marcadas por cada maestro, sin la colación, multiplicadas por su valor hora. Toca un día para corregir o completar las horas.</p>
+<p class="pct" style="margin-top:-4px">Horas de cada maestro, sin la colación, por su valor hora. Si ustedes lo marcan «Presente», se cuenta la jornada completa. Los feriados y las vacaciones se pagan como un día normal. Toca un día para corregir o completar las horas.</p>
 <div class="tools"><button id="psAnt" class="btn alt sm" aria-label="Semana anterior">‹</button><b id="psSem" style="min-width:150px;text-align:center"></b><button id="psSig" class="btn alt sm" aria-label="Semana siguiente">›</button><button id="psPdf" class="btn sm">Descargar informe (PDF)</button><button id="psXls" class="btn alt sm">Excel</button></div>
 <div id="psRes" class="list"></div>
 <details class="mex" id="psCfg" style="margin:8px 0 14px"><summary>Horario y colación</summary><div class="cdf" id="psCfgF"></div></details>
@@ -2573,7 +2573,16 @@ function minTrab(tramos, cfg){
   const c0 = aMin(cfg.colIni), c1 = aMin(cfg.colFin), hayCol = c0 != null && c1 != null && c1 > c0;
   return un.reduce((t, [a, b]) => t + (b - a) - (hayCol ? Math.max(0, Math.min(b, c1) - Math.max(a, c0)) : 0), 0);
 }
-const minHorario = (f, cfg) => { const w = new Date(f + 'T12:00').getDay(); return cfg.sale[w] && !FERIADOS.has(f) ? minTrab([[aMin(cfg.entra), aMin(cfg.sale[w])]], cfg) : 0; };
+const minNormal = (f, cfg) => { const w = new Date(f + 'T12:00').getDay(); return cfg.sale[w] ? minTrab([[aMin(cfg.entra), aMin(cfg.sale[w])]], cfg) : 0; };
+const minHorario = (f, cfg) => FERIADOS.has(f) ? 0 : minNormal(f, cfg);
+// Feriados y vacaciones se pagan (dicho por el Jefe, 23-12-2026) como un día de horario normal, solo mientras el maestro está contratado.
+// Si trabajó ese día se paga lo trabajado, y al menos el día normal. Una corrección del Jefe manda sobre todo.
+function minPagado(m, d, cfg){
+  const paga = d.cod === 'F' || d.cod === 'V' || (FERIADOS.has(d.f) && !['X', 'AD', 'DE', 'RE'].includes(d.cod));
+  if (!paga || d.cor || d.falta || d.enObra) return 0;
+  const desde = m.reingreso || m.ingreso || ''; if (d.f < desde || (m.baja && !(m.ultimoDia && d.f <= m.ultimoDia))) return 0;
+  return Math.max(0, minNormal(d.f, cfg) - d.min);
+}
 const semHorario = cfg => [1,2,3,4,5].reduce((t, w) => t + Math.max(0, minTrab([[aMin(cfg.entra), aMin(cfg.sale[w])]], cfg)), 0);
 // Valor hora = valor día × 5 / horas de la semana normal (42): una semana completa paga justo 5 días. Con cfg.porDia = false manda el valor hora de la ficha.
 function valorHoraDe(m, cfg){ const vd = Number(m.valorDia) || 0, vh = Number(m.valorHora) || 0, sem = semHorario(cfg), calc = vd && sem ? vd * 5 * 60 / sem : 0; return cfg.porDia ? calc || vh : vh || calc; }
@@ -2582,8 +2591,14 @@ function diaPago(m, f, cfg, cod){
   const cor = horasCorr[f + '--' + m.id];
   if (cor && cor.entrada && cor.salida) return { f, min: minTrab([[aMin(cor.entrada), aMin(cor.salida)]], cfg), e: cor.entrada, s: cor.salida, cor: true, cod };
   const ms = (m.userId ? asisPor[m.userId] || [] : []).filter(r => r.fecha === f && r.entrada).sort((a, b) => String(a.entrada.hora).localeCompare(String(b.entrada.hora)));
+  // «Presente» marcado por el Jefe sin horas del celular = jornada completa del horario (pedido 23-12-2026, por el momento). El ½ día se completa a mano.
+  const jefe = cod === '✓' && (!ms.length || (ms.some(r => !r.salida) && asisManual.some(r => r.maestro === m.id && r.fecha === f && codMan(r) === '✓'))), nor = jefe ? minNormal(f, cfg) : 0;
+  if (nor) return { f, min: nor, e: cfg.entra, s: cfg.sale[new Date(f + 'T12:00').getDay()], cod, auto: true };
   if (ms.length) {
     const e = hhmm(ms[0].entrada.hora), abierta = ms.some(r => !r.salida);
+    // Se paga el viernes con la jornada en curso: si hoy sigue en obra, se cuenta hasta la hora de salida del horario.
+    const fin = aMin(cfg.sale[new Date(f + 'T12:00').getDay()]), ult = ms.filter(r => !r.salida).map(r => aMin(hhmm(r.entrada.hora)));
+    if (abierta && f === today() && fin != null && ult.every(x => x < fin)) return { f, min: minTrab(ms.map(r => [aMin(hhmm(r.entrada.hora)), r.salida ? aMin(hhmm(r.salida.hora)) : fin]), cfg), e, s: hTxt(fin), cod, prev: true };
     if (abierta) return { f, min: 0, e, s: '', cod, falta: f < today(), enObra: f === today() };
     const s = ms.map(r => hhmm(r.salida.hora)).sort().pop();
     return { f, min: minTrab(ms.map(r => [aMin(hhmm(r.entrada.hora)), aMin(hhmm(r.salida.hora))]), cfg), e, s, cod };
@@ -2594,10 +2609,10 @@ function pagoSemana(lunes){
   const cfg = psCfg(), fs = Array.from({ length: 7 }, (_, i) => masDias(lunes, i));
   return maestrosAll.map(m => {
     const cods = {}; for (const a of new Set(fs.map(f => f.slice(0,4)))) { const c = codigosAnio(m, a); fs.forEach(f => { if (f.startsWith(a)) cods[f] = c[f.slice(5)] || (FERIADOS.has(f) ? 'F' : ''); }); }
-    const dias = fs.map(f => diaPago(m, f, cfg, cods[f])), min = dias.reduce((a, d) => a + d.min, 0), extra = dias.reduce((a, d) => a + (d.min ? Math.max(0, d.min - minHorario(d.f, cfg)) : 0), 0);
+    const dias = fs.map(f => { const d = diaPago(m, f, cfg, cods[f]); return Object.assign(d, { pag: minPagado(m, d, cfg) }); }), pag = dias.reduce((a, d) => a + d.pag, 0), min = dias.reduce((a, d) => a + d.min, 0), extra = dias.reduce((a, d) => a + (d.min ? Math.max(0, d.min - minHorario(d.f, cfg)) : 0), 0);
     const vh = valorHoraDe(m, cfg), vd = Number(m.valorDia) || 0;
-    return { id: m.id, nombre: m.nombre || '', baja: !!m.baja, dias, min, extra, vh, vd, faltan: dias.filter(d => d.falta).length, total: Math.round(min / 60 * vh), pagado: pagosEntre(m, f => f >= fs[0] && f <= fs[6]) };
-  }).filter(r => !r.baja || r.min || r.faltan || r.pagado).sort((a, b) => a.nombre.localeCompare(b.nombre));
+    return { id: m.id, nombre: m.nombre || '', baja: !!m.baja, dias, min, pag, extra, vh, vd, faltan: dias.filter(d => d.falta).length, total: Math.round((min + pag) / 60 * vh), pagado: pagosEntre(m, f => f >= fs[0] && f <= fs[6]) };
+  }).filter(r => !r.baja || r.min || r.pag || r.faltan || r.pagado).sort((a, b) => a.nombre.localeCompare(b.nombre));
 }
 const PS_COD = { MD: '½ día', X: 'Falta', AD: 'Adm.', V: 'Vacac.', F: 'Feriado', DE: '—', RE: '—' };
 const psCelda = d => d.min ? hTxt(d.min) : d.enObra ? 'En obra' : d.falta ? (d.e ? 'Sin salida' : 'Sin horas') : PS_COD[d.cod] || '·';
@@ -2614,8 +2629,8 @@ function renderPagoSem(){
   $('psRes').innerHTML = `<div class="money" style="margin:0"><div><span>A pagar esta semana</span><b>${clp(tot)}</b></div><div><span>Horas trabajadas</span><b>${hTxt(filas.reduce((a, r) => a + r.min, 0))}</b></div></div>`
     + (nf ? `<div class="aviso" style="margin:0"><span><b>${nf === 1 ? 'Falta completar 1 día' : 'Faltan completar ' + nf + ' días'}</b> sin hora de entrada o de salida. Todavía no están sumados.</span><button type="button" data-pscomp="*">Completar todos con el horario normal</button></div>` : '')
     + (sinV.length ? `<div class="aviso" style="margin:0"><span><b>Sin valor hora:</b> ${esc(sinV.map(r => r.nombre).join(', '))}. Agrega el valor día o el valor hora en su ficha.</span></div>` : '')
-    + filas.map(r => `<div class="mae"><div><div class="n">${esc(r.nombre)}</div><div class="s"><span>${hTxt(r.min)} h${r.extra ? ' (' + hTxt(r.extra) + ' extra)' : ''}</span><span>${psValor(r)}</span>${r.pagado ? `<span class="chip">Pagos registrados: ${clp(r.pagado)}</span>` : ''}</div></div><b style="font-size:20px">${clp(r.total)}</b>
-<div class="psd">${r.dias.map((d, i) => `<button type="button" class="${d.falta ? 'fal' : ''}${d.cor ? ' cor' : ''}" data-psd="${esc(r.id)}|${d.f}" ${d.f > today() ? 'disabled' : ''} aria-label="${esc(r.nombre + ', ' + DSEM[(i + 1) % 7] + ' ' + Number(d.f.slice(8)) + ': ' + psCelda(d))}">${DSEM[(i + 1) % 7]}<br>${Number(d.f.slice(8))}<b>${psCelda(d)}</b></button>`).join('')}</div>
+    + filas.map(r => `<div class="mae"><div><div class="n">${esc(r.nombre)}</div><div class="s"><span>${hTxt(r.min)} h${r.extra ? ' (' + hTxt(r.extra) + ' extra)' : ''}${r.pag ? ' + ' + hTxt(r.pag) + ' h de feriado o vacaciones' : ''}</span><span>${psValor(r)}</span>${r.pagado ? `<span class="chip">Pagos registrados: ${clp(r.pagado)}</span>` : ''}</div></div><b style="font-size:20px">${clp(r.total)}</b>
+<div class="psd">${r.dias.map((d, i) => `<button type="button" class="${d.falta ? 'fal' : ''}${d.cor ? ' cor' : ''}" data-psd="${esc(r.id)}|${d.f}" ${d.f > today() ? 'disabled' : ''} aria-label="${esc(r.nombre + ', ' + DSEM[(i + 1) % 7] + ' ' + Number(d.f.slice(8)) + ': ' + psCelda(d))}">${DSEM[(i + 1) % 7]}<br>${Number(d.f.slice(8))}<b${/^[A-Z]/.test(psCelda(d)) ? ' class="tx"' : ''}>${psCelda(d)}</b>${d.pag ? '+' + hTxt(d.pag) : d.prev ? 'previsto' : ''}</button>`).join('')}</div>
 ${r.faltan ? `<button type="button" class="btn alt sm" data-pscomp="${esc(r.id)}">Completar ${r.faltan === 1 ? '1 día' : r.faltan + ' días'}: horario normal</button>` : ''}</div>`).join('');
   if (!$('psCfgF').contains(document.activeElement)) $('psCfgF').innerHTML = `<div class="two"><div class="f"><label for="pcCI">Colación desde</label><input id="pcCI" type="time" value="${esc(cfg.colIni)}"></div><div class="f"><label for="pcCF">Colación hasta</label><input id="pcCF" type="time" value="${esc(cfg.colFin)}"></div></div><div class="two"><div class="f"><label for="pcE">Hora de entrada</label><input id="pcE" type="time" value="${esc(cfg.entra)}"></div>${[1,2,3,4,5].map(w => `<div class="f"><label for="pcS${w}">Salida ${['lunes','martes','miércoles','jueves','viernes'][w - 1]}</label><input id="pcS${w}" type="time" value="${esc(cfg.sale[w])}"></div>`).join('')}</div><label style="display:flex;gap:10px;align-items:center;min-height:40px"><input id="pcPD" type="checkbox" ${cfg.porDia ? 'checked' : ''} style="width:22px;height:22px;min-height:auto"> Sacar el valor hora desde el valor día (valor día × 5 ÷ ${String(Math.round(semHorario(cfg) / 6) / 10).replace('.', ',')} horas de la semana)</label><p class="pct" style="margin:0">Si lo desmarcas, se usa el valor hora de la ficha de cada maestro. Las horas extra se pagan al mismo valor. El horario sirve para mostrar cuáles son extra y para completar días sin marca.</p><div class="acts"><button type="button" class="btn sm" id="pcG">Guardar horario</button></div>`;
 }
@@ -2626,14 +2641,14 @@ $('psCfgF').onclick = async e => {
   const d = { colIni: $('pcCI').value, colFin: $('pcCF').value, entra: $('pcE').value || PS_BASE.entra, sale: {}, porDia: $('pcPD').checked }; for (const w of [1,2,3,4,5]) d.sale[w] = $('pcS' + w).value || PS_BASE.sale[w];
   try { await db.doc('config/pagoSemanal').set(d); toast('Horario guardado.'); } catch (err) { toast('No se pudo guardar el horario.'); console.warn(err); }
 };
-const guardarHoras = (mid, f, entrada, salida) => { const m = maestrosAll.find(x => x.id === mid), o = m ? (() => { const x = Object.assign({}, m); const p = horasCorr; horasCorr = {}; try { return diaPago(x, f, psCfg(), ''); } finally { horasCorr = p; } })() : {}; return db.doc('horasCorregidas/' + f + '--' + mid).set({ maestro: mid, fecha: f, entrada, salida, marcaEntrada: o.e || '', marcaSalida: o.s || '', corregidoEn: new Date().toISOString() }); };
+const guardarHoras = (mid, f, entrada, salida) => { const m = maestrosAll.find(x => x.id === mid), o = m ? (() => { const x = Object.assign({}, m); const p = horasCorr; horasCorr = {}; try { return diaPago(x, f, psCfg(), ''); } finally { horasCorr = p; } })() : {}; return db.doc('horasCorregidas/' + f + '--' + mid).set({ maestro: mid, fecha: f, entrada, salida, marcaEntrada: o.e || '', marcaSalida: o.prev ? '' : o.s || '', corregidoEn: new Date().toISOString() }); };
 $('psRes').onclick = async e => {
   const b = e.target.closest('[data-psd]'), c = e.target.closest('[data-pscomp]'), cfg = psCfg();
   if (b) {
     const [mid, f] = b.dataset.psd.split('|'), r = pagoSemana(lunesDe(f)).find(x => x.id === mid), d = r && r.dias.find(x => x.f === f); if (!d) return;
     psEdit = { mid, f }; const w = new Date(f + 'T12:00').getDay();
     $('hrTit').textContent = r.nombre + ', ' + DSEM[w] + ' ' + fdia(f);
-    $('hrTxt').textContent = d.cor ? 'Horas corregidas por ustedes.' : d.e && d.s ? 'Marcado en su celular.' : d.e ? 'Marcó la entrada a las ' + d.e + ' y no marcó la salida.' : 'Ese día no hay hora marcada. Se propone el horario normal.';
+    $('hrTxt').textContent = d.cor ? 'Horas corregidas por ustedes.' : d.prev ? 'Entró a las ' + d.e + ' y sigue en obra: por ahora se cuenta hasta su hora de salida.' : d.auto ? 'Marcado presente por ustedes: se cuenta el horario normal completo.' : d.e && d.s ? 'Marcado en su celular.' : d.e ? 'Marcó la entrada a las ' + d.e + ' y no marcó la salida.' : 'Ese día no hay hora marcada. Se propone el horario normal.';
     $('hrE').value = d.e || cfg.entra; $('hrS').value = d.s || (d.enObra ? '' : cfg.sale[w] || ''); $('hrDel').classList.toggle('hide', !d.cor); $('hrSt').textContent = ''; hrCalc(); $('dlgHr').showModal();
   }
   if (c && db) {
@@ -2652,7 +2667,7 @@ $('frmHr').onsubmit = async e => {
   try { await guardarHoras(psEdit.mid, psEdit.f, $('hrE').value, $('hrS').value); $('dlgHr').close(); } catch (err) { $('hrSt').textContent = 'No se pudo guardar. Revisa tu internet.'; console.warn(err); }
 };
 async function pdfPagoSem(lunes){
-  const J = await cargarJsPDF(), doc = new J({ unit: 'mm', format: 'letter', orientation: 'landscape' }), W = 279.4, M = 10, filas = pagoSemana(lunes).filter(r => r.min || r.faltan || r.pagado), cfg = psCfg();
+  const J = await cargarJsPDF(), doc = new J({ unit: 'mm', format: 'letter', orientation: 'landscape' }), W = 279.4, M = 10, filas = pagoSemana(lunes).filter(r => r.min || r.pag || r.faltan || r.pagado), cfg = psCfg();
   const tx = (s, x, y, size, bold, al, col) => { doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setFontSize(size); doc.setTextColor(...(col || [25, 25, 25])); doc.text(String(s), x, y, al ? { align: al } : undefined); };
   let y = 12; try { const r = await fetch('/logo-negro.jpg'); if (r.ok) doc.addImage(new Uint8Array(await r.arrayBuffer()), 'JPEG', M, y - 4, 50, 8); } catch (_) {}
   tx('Emitido el ' + fdate(today()), W - M, y, 8, false, 'right', [90, 90, 90]); y += 8; doc.setDrawColor(30); doc.setLineWidth(.4); doc.line(M, y, W - M, y);
@@ -2663,16 +2678,16 @@ async function pdfPagoSem(lunes){
   for (const r of filas) {
     if (y > 185) { doc.addPage(); y = 14; cab(); }
     doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.splitTextToSize(r.nombre, 42).slice(0, 2).forEach((l, i) => tx(l, M, y + 5 + i * 4, 9, true));
-    r.dias.forEach((d, i) => { const x = x0 + (i + .5) * cd; if (d.falta) { doc.setFillColor(253, 236, 200); doc.rect(x - cd / 2 + .5, y + .8, cd - 1, 9.6, 'F'); } tx(psCelda(d).replace('·', '-').replace('—', '-') + (d.cor ? ' *' : ''), x, y + 5, 8.5, !!d.min, 'center'); if (d.e) tx(d.e + (d.s ? ' a ' + d.s : ''), x, y + 8.8, 6.5, false, 'center', [110, 110, 110]); });
-    tx(hTxt(r.min), cols[0], y + 5, 9, false, 'right'); tx(r.extra ? hTxt(r.extra) : '-', cols[1], y + 5, 9, false, 'right'); tx(r.vh ? clp(r.vh) : '-', cols[2], y + 5, 9, false, 'right'); if (r.vd) tx('día ' + clp(r.vd), cols[2], y + 8.8, 6.5, false, 'right', [110, 110, 110]); tx(clp(r.total), cols[3], y + 5, 10, true, 'right');
+    r.dias.forEach((d, i) => { const x = x0 + (i + .5) * cd; if (d.falta) { doc.setFillColor(253, 236, 200); doc.rect(x - cd / 2 + .5, y + .8, cd - 1, 9.6, 'F'); } tx(psCelda(d).replace('·', '-').replace('—', '-') + (d.cor ? ' *' : ''), x, y + 5, 8.5, !!d.min, 'center'); if (d.pag || d.e) tx(d.pag ? 'se paga ' + hTxt(d.pag) : d.e + (d.s ? ' a ' + d.s : '') + (d.prev ? ' prev.' : ''), x, y + 8.8, 6.5, false, 'center', [110, 110, 110]); });
+    tx(hTxt(r.min + r.pag), cols[0], y + 5, 9, false, 'right'); tx(r.extra ? hTxt(r.extra) : '-', cols[1], y + 5, 9, false, 'right'); tx(r.vh ? clp(r.vh) : '-', cols[2], y + 5, 9, false, 'right'); if (r.vd) tx('día ' + clp(r.vd), cols[2], y + 8.8, 6.5, false, 'right', [110, 110, 110]); tx(clp(r.total), cols[3], y + 5, 10, true, 'right');
     if (r.pagado) tx('registrado ' + clp(r.pagado), cols[3], y + 8.8, 6.5, false, 'right', [110, 110, 110]);
     y += 11.5; doc.setDrawColor(225); doc.setLineWidth(.15); doc.line(M, y, W - M, y);
   }
   if (!filas.length) { y += 7; tx('Sin horas registradas en esta semana.', M, y, 9); }
-  y += 7; tx('Total de la semana', M, y, 10, true); tx(hTxt(filas.reduce((a, r) => a + r.min, 0)), cols[0], y, 10, true, 'right'); tx(clp(filas.reduce((a, r) => a + r.total, 0)), cols[3], y, 11, true, 'right');
+  y += 7; tx('Total de la semana', M, y, 10, true); tx(hTxt(filas.reduce((a, r) => a + r.min + r.pag, 0)), cols[0], y, 10, true, 'right'); tx(clp(filas.reduce((a, r) => a + r.total, 0)), cols[3], y, 11, true, 'right');
   const nf = filas.reduce((a, r) => a + r.faltan, 0), notas = [];
   if (nf) notas.push('Informe parcial: ' + (nf === 1 ? 'falta 1 día por completar' : 'faltan ' + nf + ' días por completar') + ' (en amarillo). No está sumado en el total.');
-  notas.push((aMin(cfg.colFin) > aMin(cfg.colIni) ? 'Se descuenta la colación de ' + cfg.colIni + ' a ' + cfg.colFin + '. ' : '') + 'Las horas extra se pagan al mismo valor.' + (cfg.porDia ? ' Valor hora = valor día × 5 ÷ ' + hTxt(semHorario(cfg)) + ' horas de la semana normal.' : '') + ' Faltas, vacaciones, días administrativos y feriados no suman. * = horas corregidas o completadas por el Jefe. «Registrado» = pagos ya cargados en PA+ con fecha de esa semana.');
+  notas.push((aMin(cfg.colFin) > aMin(cfg.colIni) ? 'Se descuenta la colación de ' + cfg.colIni + ' a ' + cfg.colFin + '. ' : '') + 'Las horas extra se pagan al mismo valor.' + (cfg.porDia ? ' Valor hora = valor día × 5 ÷ ' + hTxt(semHorario(cfg)) + ' horas de la semana normal.' : '') + ' Los días marcados «Presente» por el Jefe cuentan la jornada completa del horario. Los feriados y las vacaciones se pagan como un día de horario normal. Las faltas y los días administrativos no suman. * = horas corregidas o completadas por el Jefe.' + (filas.some(r => r.dias.some(d => d.prev)) ? ' prev. = sigue en obra, se cuenta hasta su hora de salida.' : '') + ' «Registrado» = pagos ya cargados en PA+ con fecha de esa semana.');
   y += 9; notas.forEach((n, i) => { doc.setFont('helvetica', nf && !i ? 'bold' : 'normal'); doc.setFontSize(nf && !i ? 9 : 7.5); doc.splitTextToSize(n, W - 2 * M).forEach(l => { tx(l, M, y, nf && !i ? 9 : 7.5, nf && !i, null, nf && !i ? [150, 80, 0] : [110, 110, 110]); y += 4; }); });
   return doc.output('blob');
 }
@@ -2681,8 +2696,8 @@ $('psXls').onclick = async () => {
   if (!downloads) { toast('La descarga no está disponible aquí.'); return; }
   try {
     const X = await cargarXlsx(), f = pagoSemana(psLunes), wb = X.utils.book_new(), h = min => Math.round(min / 60 * 100) / 100;
-    const ws = X.utils.aoa_to_sheet([['Pago semanal · ' + psRango(psLunes)], [], ['Maestro', ...f.length ? f[0].dias.map((d, i) => DSEM[(i + 1) % 7] + ' ' + Number(d.f.slice(8))) : [], 'Horas', 'Extra', 'Valor hora', 'Valor día', 'A pagar', 'Días por completar', 'Pagos registrados'], ...f.map(r => [r.nombre, ...r.dias.map(d => d.min ? h(d.min) : psCelda(d) === '·' ? '' : psCelda(d)), h(r.min), h(r.extra), Math.round(r.vh), r.vd, r.total, r.faltan, r.pagado])]); ws['!cols'] = [{ wch: 24 }];
-    const det = X.utils.aoa_to_sheet([['Fecha', 'Maestro', 'Entrada', 'Salida', 'Horas sin colación', 'Origen'], ...f.flatMap(r => r.dias.filter(d => d.e).map(d => [d.f, r.nombre, d.e, d.s, h(d.min), d.cor ? 'Corregido por el Jefe' : 'Marcado por el maestro']))]); det['!cols'] = [{ wch: 12 }, { wch: 24 }];
+    const ws = X.utils.aoa_to_sheet([['Pago semanal · ' + psRango(psLunes)], [], ['Maestro', ...f.length ? f[0].dias.map((d, i) => DSEM[(i + 1) % 7] + ' ' + Number(d.f.slice(8))) : [], 'Horas trabajadas', 'Horas de feriado y vacaciones', 'Extra', 'Valor hora', 'Valor día', 'A pagar', 'Días por completar', 'Pagos registrados'], ...f.map(r => [r.nombre, ...r.dias.map(d => d.min ? h(d.min) : psCelda(d) === '·' ? '' : psCelda(d)), h(r.min), h(r.pag), h(r.extra), Math.round(r.vh), r.vd, r.total, r.faltan, r.pagado])]); ws['!cols'] = [{ wch: 24 }];
+    const det = X.utils.aoa_to_sheet([['Fecha', 'Maestro', 'Entrada', 'Salida', 'Horas sin colación', 'Origen'], ...f.flatMap(r => r.dias.filter(d => d.e).map(d => [d.f, r.nombre, d.e, d.s, h(d.min), d.cor ? 'Corregido por el Jefe' : d.prev ? 'Sigue en obra (salida prevista)' : d.auto ? 'Presente marcado por el Jefe (horario normal)' : 'Marcado por el maestro']))]); det['!cols'] = [{ wch: 12 }, { wch: 24 }];
     X.utils.book_append_sheet(wb, ws, 'Pago semanal'); X.utils.book_append_sheet(wb, det, 'Detalle');
     await downloads.save({ filename: 'Pago semanal ' + psLunes + '.xlsx', data: new Blob([X.write(wb, { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }) });
   } catch (err) { toast('No se pudo generar el Excel.'); console.warn(err); }
