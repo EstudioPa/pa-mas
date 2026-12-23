@@ -225,6 +225,7 @@ body.cliente.arq #tAva,body.cliente.arq #tLib,body.cliente.arq #tPen{display:non
 .asi .big{display:flex;gap:10px;flex-wrap:wrap}.asi .big .btn{flex:1 1 180px;height:60px;font-size:17px}
 .asi .ok{color:light-dark(#166534,#86efac);font-weight:600}
 .mae{background:var(--card);border-radius:12px;padding:12px 14px;display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
+.psd{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;flex:1 1 100%}.psd button{border:0;border-radius:8px;background:var(--track);color:var(--ink);padding:6px 2px;min-height:50px;font-size:13px;line-height:1.25}.psd button:disabled{opacity:.55}.psd button b{display:block;font-size:13px}.psd .fal{background:var(--warn);color:var(--warnInk)}.psd .cor{outline:2px solid var(--acc);outline-offset:-2px}
 .mae .n{font-weight:700}.mae .s{font-size:13px;color:var(--mute);display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .firmita{height:34px;width:auto;background:#fff;border-radius:6px;vertical-align:middle}
 .chks{display:grid;gap:4px}.chks label{display:flex;gap:8px;align-items:center;min-height:40px;font-weight:500}
@@ -477,6 +478,11 @@ table.ahc{width:auto!important;border-collapse:separate;border-spacing:2px}table
 <h2>Asistencia</h2>
 <div class="tools"><input id="asiFecha" type="date" aria-label="Día" style="flex:0 1 180px"><span class="pct">Marca a cada maestro una vez y elige en qué obra estuvo.</span></div>
 <div id="asiDia" class="list" style="margin-bottom:10px"></div>
+<h2 id="psH">Pago semanal</h2>
+<p class="pct" style="margin-top:-4px">Horas marcadas por cada maestro, sin la colación, multiplicadas por su valor hora. Toca un día para corregir o completar las horas.</p>
+<div class="tools"><button id="psAnt" class="btn alt sm" aria-label="Semana anterior">‹</button><b id="psSem" style="min-width:150px;text-align:center"></b><button id="psSig" class="btn alt sm" aria-label="Semana siguiente">›</button><button id="psPdf" class="btn sm">Descargar informe (PDF)</button><button id="psXls" class="btn alt sm">Excel</button></div>
+<div id="psRes" class="list"></div>
+<details class="mex" id="psCfg" style="margin:8px 0 14px"><summary>Horario y colación</summary><div class="cdf" id="psCfgF"></div></details>
 <h2>Resumen de días trabajados</h2>
 <div class="tools"><select id="asiObra" aria-label="Obra" style="flex:0 1 220px"></select><label class="pct" for="asiDesde">Desde</label><input id="asiDesde" type="date" style="flex:0 1 170px"><label class="pct" for="asiHasta">hasta</label><input id="asiHasta" type="date" style="flex:0 1 170px"><button id="bAsiXlsx" class="btn alt sm">Descargar Excel</button></div>
 <div id="asiRes"></div>
@@ -847,6 +853,17 @@ Subir factura
 <div class="acts" style="justify-content:space-between"><span class="pct">Firma con el dedo dentro del recuadro.</span><button type="button" id="asBorrar" class="btn alt sm">Borrar firma</button></div>
 <div id="asSt" class="status" role="status"></div>
 <div class="acts"><button type="button" id="asCancel" class="btn alt">Cancelar</button><button type="submit" id="asSave" class="btn">Firmar</button></div>
+</form>
+</dialog>
+<dialog id="dlgHr">
+<form class="dlg" id="frmHr" method="dialog">
+<h3 id="hrTit">Horas del día</h3>
+<p id="hrTxt" class="pct" style="margin:0"></p>
+<div class="two"><div class="f"><label for="hrE">Entrada</label><input id="hrE" type="time" required></div><div class="f"><label for="hrS">Salida</label><input id="hrS" type="time" required></div></div>
+<p id="hrTot" style="margin:0;font-weight:700"></p>
+<p class="pct" style="margin:0">La marca original del maestro no se borra: queda guardada junto a la corrección.</p>
+<div id="hrSt" class="status" role="status"></div>
+<div class="acts"><button type="button" id="hrDel" class="btn alt del hide">Quitar corrección</button><button type="button" id="hrCancel" class="btn alt">Cancelar</button><button type="submit" id="hrSave" class="btn">Guardar</button></div>
 </form>
 </dialog>
 <dialog id="dlgDP">
@@ -1818,7 +1835,8 @@ function codigosAnio(m, anio){
   for (const r of asisManual) if (r.maestro === m.id && String(r.fecha).startsWith(anio + '-')) { const c = codMan(r); if (c && !(c === 'X' && out[r.fecha.slice(5)] === '✓')) out[r.fecha.slice(5)] = c; }
   return out;
 }
-function pagosDe(m, mes){ const tk = new Set(plano(m.nombre).replace(/[()]/g, ' ').split(/\s+/).filter(Boolean)); return gastosAll.filter(g => g.categoria === 'J' && String(g.fecha).startsWith(mes) && g.maestro && tk.has(plano(g.maestro).replace(/^pago\s+/, '').split(/\s+/)[0])).reduce((a,g) => a + (Number(g.monto)||0), 0); }
+function pagosEntre(m, dentro){ const tk = new Set(plano(m.nombre).replace(/[()]/g, ' ').split(/\s+/).filter(Boolean)); return gastosAll.filter(g => g.categoria === 'J' && dentro(String(g.fecha)) && g.maestro && tk.has(plano(g.maestro).replace(/^pago\s+/, '').split(/\s+/)[0])).reduce((a,g) => a + (Number(g.monto)||0), 0); }
+const pagosDe = (m, mes) => pagosEntre(m, f => f.startsWith(mes));
 function resumenMes(mes){
   const ult = new Date(Number(mes.slice(0,4)), Number(mes.slice(5,7)), 0).getDate();
   return maestrosAll.map(m => {
@@ -2070,7 +2088,7 @@ ${avisoLunesHTML()}<div class="hal">${filas.map(({ m, e, sem }) => { const ob = 
   if (e && e.app) tags.push(!e.geo ? '<em class="tg gx">Sin ubicación</em>' : e.geo.verificada ? `<em class="tg gok">📍 En la obra (${esc(e.geo.dist)} m)</em>` : e.geo.dist != null ? `<em class="tg gx">⚠ A ${esc(e.geo.dist)} m de la obra</em>` : '<em class="tg gx">Sin ubicación</em>');
   const btns = f === hoy && ob && !(e && e.app) ? (e && e.man ? `<button type="button" class="hb2" data-hm="quitar" data-mid="${esc(m.id)}" data-ob="${esc(ob)}">↩ Deshacer</button>` : `<button type="button" class="hb2 ok" data-hm="pres" data-mid="${esc(m.id)}" data-ob="${esc(ob)}">Presente</button><button type="button" class="hb2" data-hm="aus" data-mid="${esc(m.id)}" data-ob="${esc(ob)}">Ausente</button>`) : '';
   return `<div class="har"><div class="han"><b>${esc(m.nombre)}</b><span>${e ? esc(e.h) : 'Sin registro ese día'}</span>${tags.length ? `<div class="tgs">${tags.join('')}</div>` : ''}${btns ? `<div class="hbs">${btns}<button type="button" class="hb2" data-hficha="${esc(m.id)}">Ficha</button></div>` : `<div class="hbs"><button type="button" class="hb2" data-hficha="${esc(m.id)}">Ficha</button></div>`}</div><span class="hach ${e ? e.k : 'sr'}">${e ? (e.k === 'ok' ? '✓ ' : e.k === 'fa' ? '✗ ' : '') + esc(e.t) : '—'}</span><div class="hasem" aria-label="Últimos 7 días">${sem.map((x, i) => `<i class="${x ? x.k : 'sr'}" title="${esc(fdia(dias[i]))}: ${esc(x ? x.t : 'sin registro')}"></i>`).join('')}</div></div>`; }).join('')}</div>
-<div class="haacc"><button type="button" class="btn alt sm" data-hgo="ahH">Ver historial completo</button><button type="button" class="btn alt sm" data-hgo="repMesH">Reporte del mes para el contador</button></div>
+<div class="haacc"><button type="button" class="btn alt sm" data-hgo="psH">Pago semanal</button><button type="button" class="btn alt sm" data-hgo="ahH">Ver historial completo</button><button type="button" class="btn alt sm" data-hgo="repMesH">Reporte del mes para el contador</button></div>
 <div class="hal2"><span><i class="ok"></i>Fue</span><span><i class="md"></i>Atraso o medio día</span><span><i class="fa"></i>No fue</span><span><i class="va"></i>Vacaciones</span><span><i class="sr"></i>Sin registro</span><span>Los cuadritos son los últimos 7 días.</span></div><p class="hgeo">Etiquetas: dónde y cómo marcó cada uno. «Marcó en la app» trae la ubicación (📍 en la obra o ⚠ lejos). Cuando conectemos GeoVictoria, sus marcas aparecerán aquí con la etiqueta «GeoVictoria».</p></div>`;
 }
 $('hAsis').onclick = async e => { const hm = e.target.closest('[data-hm]'); if (hm) { hm.disabled = true; await marcarManual(hAsisF || today(), hm.dataset.ob, hm.dataset.mid, hm.dataset.hm); hAsisSig = ''; renderHomeAsis(); return; }
@@ -2569,7 +2587,7 @@ function renderMae(){
   }).join('') : '<div class="empty">No hay maestros activos.</div>';
   const ex = maestrosAll.filter(m => m.baja).sort((a,b) => String(b.ultimoDia || '').localeCompare(String(a.ultimoDia || '')));
   $('maeEx').innerHTML = ex.length ? `<details class="mex"><summary>Ex maestros (${ex.length})</summary><div class="list">${ex.map(m => `<div class="mae"><div><div class="n">${esc(m.nombre)}</div><div class="s">${m.ultimoDia ? `<span>Último día registrado: ${esc(fdia(m.ultimoDia))}</span>` : ''}</div></div><button class="btn alt sm" data-medit="${esc(m.id)}">Ver / reactivar</button></div>`).join('')}</div></details>` : '';
-  renderAsisHist();
+  renderAsisHist(); renderPagoSem();
   const res = resumenAsis();
   $('asiRes').innerHTML = res.filas.length ? `<div class="tbl"><table><thead><tr><th>Maestro</th><th>Días</th><th>Horas</th><th>Valor hora / día</th><th>Total estimado</th></tr></thead><tbody>${res.filas.map(r => `<tr><td>${esc(r.nombre)}</td><td>${r.dias}</td><td>${r.horas ? r.horas.toFixed(1) : '—'}</td><td>${r.valorHora ? clp(r.valorHora) + ' / h' : r.valorDia ? clp(r.valorDia) + ' / día' : '—'}</td><td>${totAsis(r) ? clp(totAsis(r)) : '—'}</td></tr>`).join('')}</tbody><tfoot><tr><td>Total</td><td>${res.filas.reduce((a,r) => a + r.dias, 0)}</td><td>${res.filas.reduce((a,r) => a + r.horas, 0).toFixed(1)}</td><td></td><td>${clp(res.filas.reduce((a,r) => a + totAsis(r), 0))}</td></tr></tfoot></table></div>` : '<div class="pct">Sin asistencia registrada en esas fechas.</div>';
 }
@@ -2586,6 +2604,138 @@ function resumenAsis(){
   return { filas, detalle: detalle.sort((a,b) => a[0].localeCompare(b[0])) };
 }
 ['asiFecha','asiObra','asiDesde','asiHasta'].forEach(i => $(i).onchange = () => renderMae());
+// ---------- Pago semanal: horas marcadas (sin colación) × valor hora ----------
+// Horario dicho por el Jefe (23-12-2026): lunes a jueves de 8:00 a 17:30, viernes hasta las 17:00, colación de 13 a 14. Las horas extra valen lo mismo.
+// El horario solo sirve para mostrar cuántas horas son extra y para completar días sin marca: se paga lo realmente marcado.
+const PS_BASE = { colIni: '13:00', colFin: '14:00', entra: '08:00', sale: { 1: '17:30', 2: '17:30', 3: '17:30', 4: '17:30', 5: '17:00' } };
+let psCfgDoc = null, horasCorr = {}, psLunes = '', psEdit = null;
+const psCfg = () => { const c = psCfgDoc || {}; return { colIni: c.colIni ?? PS_BASE.colIni, colFin: c.colFin ?? PS_BASE.colFin, entra: c.entra || PS_BASE.entra, sale: Object.assign({}, PS_BASE.sale, c.sale || {}), porDia: c.porDia !== false }; };
+const fechaISO = d => d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+const masDias = (f, n) => { const d = new Date(f + 'T12:00'); d.setDate(d.getDate() + n); return fechaISO(d); };
+const lunesDe = f => masDias(f, -((new Date(f + 'T12:00').getDay() + 6) % 7));
+const aMin = h => { const m = /^(\d{1,2}):(\d{2})/.exec(h || ''); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+const hTxt = min => Math.floor(min / 60) + ':' + String(min % 60).padStart(2, '0');
+// Minutos trabajados en una lista de tramos [entrada, salida]: une los que se pisan (dos obras el mismo día) y descuenta la colación.
+function minTrab(tramos, cfg){
+  const ts = tramos.filter(([a, b]) => a != null && b != null && b > a).sort((x, y) => x[0] - y[0]), un = [];
+  for (const [a, b] of ts) { const u = un[un.length - 1]; if (u && a <= u[1]) u[1] = Math.max(u[1], b); else un.push([a, b]); }
+  const c0 = aMin(cfg.colIni), c1 = aMin(cfg.colFin), hayCol = c0 != null && c1 != null && c1 > c0;
+  return un.reduce((t, [a, b]) => t + (b - a) - (hayCol ? Math.max(0, Math.min(b, c1) - Math.max(a, c0)) : 0), 0);
+}
+const minHorario = (f, cfg) => { const w = new Date(f + 'T12:00').getDay(); return cfg.sale[w] && !FERIADOS.has(f) ? minTrab([[aMin(cfg.entra), aMin(cfg.sale[w])]], cfg) : 0; };
+const semHorario = cfg => [1,2,3,4,5].reduce((t, w) => t + Math.max(0, minTrab([[aMin(cfg.entra), aMin(cfg.sale[w])]], cfg)), 0);
+// Valor hora = valor día × 5 / horas de la semana normal (42): una semana completa paga justo 5 días. Con cfg.porDia = false manda el valor hora de la ficha.
+function valorHoraDe(m, cfg){ const vd = Number(m.valorDia) || 0, vh = Number(m.valorHora) || 0, sem = semHorario(cfg), calc = vd && sem ? vd * 5 * 60 / sem : 0; return cfg.porDia ? calc || vh : vh || calc; }
+// Un día de un maestro. falta = estuvo pero no se sabe cuántas horas: no se suma hasta que el Jefe lo complete.
+function diaPago(m, f, cfg, cod){
+  const cor = horasCorr[f + '--' + m.id];
+  if (cor && cor.entrada && cor.salida) return { f, min: minTrab([[aMin(cor.entrada), aMin(cor.salida)]], cfg), e: cor.entrada, s: cor.salida, cor: true, cod };
+  const ms = (m.userId ? asisPor[m.userId] || [] : []).filter(r => r.fecha === f && r.entrada).sort((a, b) => String(a.entrada.hora).localeCompare(String(b.entrada.hora)));
+  if (ms.length) {
+    const e = hhmm(ms[0].entrada.hora), abierta = ms.some(r => !r.salida);
+    if (abierta) return { f, min: 0, e, s: '', cod, falta: f < today(), enObra: f === today() };
+    const s = ms.map(r => hhmm(r.salida.hora)).sort().pop();
+    return { f, min: minTrab(ms.map(r => [aMin(hhmm(r.entrada.hora)), aMin(hhmm(r.salida.hora))]), cfg), e, s, cod };
+  }
+  return { f, min: 0, e: '', s: '', cod, falta: cod === '✓' || cod === 'MD' };
+}
+function pagoSemana(lunes){
+  const cfg = psCfg(), fs = Array.from({ length: 7 }, (_, i) => masDias(lunes, i));
+  return maestrosAll.map(m => {
+    const cods = {}; for (const a of new Set(fs.map(f => f.slice(0,4)))) { const c = codigosAnio(m, a); fs.forEach(f => { if (f.startsWith(a)) cods[f] = c[f.slice(5)] || (FERIADOS.has(f) ? 'F' : ''); }); }
+    const dias = fs.map(f => diaPago(m, f, cfg, cods[f])), min = dias.reduce((a, d) => a + d.min, 0), extra = dias.reduce((a, d) => a + (d.min ? Math.max(0, d.min - minHorario(d.f, cfg)) : 0), 0);
+    const vh = valorHoraDe(m, cfg), vd = Number(m.valorDia) || 0;
+    return { id: m.id, nombre: m.nombre || '', baja: !!m.baja, dias, min, extra, vh, vd, faltan: dias.filter(d => d.falta).length, total: Math.round(min / 60 * vh), pagado: pagosEntre(m, f => f >= fs[0] && f <= fs[6]) };
+  }).filter(r => !r.baja || r.min || r.faltan || r.pagado).sort((a, b) => a.nombre.localeCompare(b.nombre));
+}
+const PS_COD = { MD: '½ día', X: 'Falta', AD: 'Adm.', V: 'Vacac.', F: 'Feriado', DE: '—', RE: '—' };
+const psCelda = d => d.min ? hTxt(d.min) : d.enObra ? 'En obra' : d.falta ? (d.e ? 'Sin salida' : 'Sin horas') : PS_COD[d.cod] || '·';
+const psRango = l => { const a = l, b = masDias(l, 6); return Number(a.slice(8)) + (a.slice(5,7) !== b.slice(5,7) ? ' ' + MESC[Number(a.slice(5,7)) - 1] : '') + ' al ' + Number(b.slice(8)) + ' ' + MESC[Number(b.slice(5,7)) - 1] + ' ' + b.slice(0,4); };
+const psValor = r => r.vh ? clp(r.vh) + ' por hora' + (r.vd ? ' (' + clp(r.vd) + ' el día)' : '') : 'sin valor';
+let psSig = '';
+function renderPagoSem(){
+  if (!$('psRes')) return;
+  if (!psLunes) psLunes = lunesDe(today());
+  const filas = pagoSemana(psLunes), cfg = psCfg(), sig = JSON.stringify([psLunes, today(), filas, cfg]);
+  if (sig === psSig) return; psSig = sig;
+  $('psSem').textContent = psRango(psLunes); $('psSig').disabled = psLunes >= lunesDe(today());
+  const tot = filas.reduce((a, r) => a + r.total, 0), nf = filas.reduce((a, r) => a + r.faltan, 0), sinV = filas.filter(r => !r.vh);
+  $('psRes').innerHTML = `<div class="money" style="margin:0"><div><span>A pagar esta semana</span><b>${clp(tot)}</b></div><div><span>Horas trabajadas</span><b>${hTxt(filas.reduce((a, r) => a + r.min, 0))}</b></div></div>`
+    + (nf ? `<div class="aviso" style="margin:0"><span><b>${nf === 1 ? 'Falta completar 1 día' : 'Faltan completar ' + nf + ' días'}</b> sin hora de entrada o de salida. Todavía no están sumados.</span><button type="button" data-pscomp="*">Completar todos con el horario normal</button></div>` : '')
+    + (sinV.length ? `<div class="aviso" style="margin:0"><span><b>Sin valor hora:</b> ${esc(sinV.map(r => r.nombre).join(', '))}. Agrega el valor día o el valor hora en su ficha.</span></div>` : '')
+    + filas.map(r => `<div class="mae"><div><div class="n">${esc(r.nombre)}</div><div class="s"><span>${hTxt(r.min)} h${r.extra ? ' (' + hTxt(r.extra) + ' extra)' : ''}</span><span>${psValor(r)}</span>${r.pagado ? `<span class="chip">Pagos registrados: ${clp(r.pagado)}</span>` : ''}</div></div><b style="font-size:20px">${clp(r.total)}</b>
+<div class="psd">${r.dias.map((d, i) => `<button type="button" class="${d.falta ? 'fal' : ''}${d.cor ? ' cor' : ''}" data-psd="${esc(r.id)}|${d.f}" ${d.f > today() ? 'disabled' : ''} aria-label="${esc(r.nombre + ', ' + DSEM[(i + 1) % 7] + ' ' + Number(d.f.slice(8)) + ': ' + psCelda(d))}">${DSEM[(i + 1) % 7]}<br>${Number(d.f.slice(8))}<b>${psCelda(d)}</b></button>`).join('')}</div>
+${r.faltan ? `<button type="button" class="btn alt sm" data-pscomp="${esc(r.id)}">Completar ${r.faltan === 1 ? '1 día' : r.faltan + ' días'}: horario normal</button>` : ''}</div>`).join('');
+  if (!$('psCfgF').contains(document.activeElement)) $('psCfgF').innerHTML = `<div class="two"><div class="f"><label for="pcCI">Colación desde</label><input id="pcCI" type="time" value="${esc(cfg.colIni)}"></div><div class="f"><label for="pcCF">Colación hasta</label><input id="pcCF" type="time" value="${esc(cfg.colFin)}"></div></div><div class="two"><div class="f"><label for="pcE">Hora de entrada</label><input id="pcE" type="time" value="${esc(cfg.entra)}"></div>${[1,2,3,4,5].map(w => `<div class="f"><label for="pcS${w}">Salida ${['lunes','martes','miércoles','jueves','viernes'][w - 1]}</label><input id="pcS${w}" type="time" value="${esc(cfg.sale[w])}"></div>`).join('')}</div><label style="display:flex;gap:10px;align-items:center;min-height:40px"><input id="pcPD" type="checkbox" ${cfg.porDia ? 'checked' : ''} style="width:22px;height:22px;min-height:auto"> Sacar el valor hora desde el valor día (valor día × 5 ÷ ${String(Math.round(semHorario(cfg) / 6) / 10).replace('.', ',')} horas de la semana)</label><p class="pct" style="margin:0">Si lo desmarcas, se usa el valor hora de la ficha de cada maestro. Las horas extra se pagan al mismo valor. El horario sirve para mostrar cuáles son extra y para completar días sin marca.</p><div class="acts"><button type="button" class="btn sm" id="pcG">Guardar horario</button></div>`;
+}
+$('psAnt').onclick = () => { psLunes = masDias(psLunes || lunesDe(today()), -7); renderPagoSem(); };
+$('psSig').onclick = () => { psLunes = masDias(psLunes, 7); renderPagoSem(); };
+$('psCfgF').onclick = async e => {
+  if (!e.target.closest('#pcG') || !db) return;
+  const d = { colIni: $('pcCI').value, colFin: $('pcCF').value, entra: $('pcE').value || PS_BASE.entra, sale: {}, porDia: $('pcPD').checked }; for (const w of [1,2,3,4,5]) d.sale[w] = $('pcS' + w).value || PS_BASE.sale[w];
+  try { await db.doc('config/pagoSemanal').set(d); toast('Horario guardado.'); } catch (err) { toast('No se pudo guardar el horario.'); console.warn(err); }
+};
+const guardarHoras = (mid, f, entrada, salida) => { const m = maestrosAll.find(x => x.id === mid), o = m ? (() => { const x = Object.assign({}, m); const p = horasCorr; horasCorr = {}; try { return diaPago(x, f, psCfg(), ''); } finally { horasCorr = p; } })() : {}; return db.doc('horasCorregidas/' + f + '--' + mid).set({ maestro: mid, fecha: f, entrada, salida, marcaEntrada: o.e || '', marcaSalida: o.s || '', corregidoEn: new Date().toISOString() }); };
+$('psRes').onclick = async e => {
+  const b = e.target.closest('[data-psd]'), c = e.target.closest('[data-pscomp]'), cfg = psCfg();
+  if (b) {
+    const [mid, f] = b.dataset.psd.split('|'), r = pagoSemana(lunesDe(f)).find(x => x.id === mid), d = r && r.dias.find(x => x.f === f); if (!d) return;
+    psEdit = { mid, f }; const w = new Date(f + 'T12:00').getDay();
+    $('hrTit').textContent = r.nombre + ', ' + DSEM[w] + ' ' + fdia(f);
+    $('hrTxt').textContent = d.cor ? 'Horas corregidas por ustedes.' : d.e && d.s ? 'Marcado en su celular.' : d.e ? 'Marcó la entrada a las ' + d.e + ' y no marcó la salida.' : 'Ese día no hay hora marcada. Se propone el horario normal.';
+    $('hrE').value = d.e || cfg.entra; $('hrS').value = d.s || (d.enObra ? '' : cfg.sale[w] || ''); $('hrDel').classList.toggle('hide', !d.cor); $('hrSt').textContent = ''; hrCalc(); $('dlgHr').showModal();
+  }
+  if (c && db) {
+    c.disabled = true; const rs = pagoSemana(psLunes).filter(x => c.dataset.pscomp === '*' || x.id === c.dataset.pscomp); let saltados = 0;
+    try { for (const r of rs) for (const d of r.dias.filter(x => x.falta)) { const s = cfg.sale[new Date(d.f + 'T12:00').getDay()], en = d.e || cfg.entra; if (!s || d.cod === 'MD' || aMin(s) <= aMin(en)) { saltados++; continue; } await guardarHoras(r.id, d.f, en, s); }
+      toast(saltados ? 'Los medios días y fines de semana hay que completarlos a mano: toca el día.' : 'Días completados con el horario normal.'); }
+    catch (err) { toast('No se pudo guardar. Revisa tu internet.'); console.warn(err); } finally { c.disabled = false; }
+  }
+};
+function hrCalc(){ const a = aMin($('hrE').value), b = aMin($('hrS').value), ok = a != null && b != null && b > a; $('hrTot').textContent = ok ? 'Total sin colación: ' + hTxt(minTrab([[a, b]], psCfg())) + ' h' : ''; return ok; }
+$('hrE').oninput = $('hrS').oninput = hrCalc;
+$('hrCancel').onclick = () => $('dlgHr').close();
+$('hrDel').onclick = async () => { try { await db.doc('horasCorregidas/' + psEdit.f + '--' + psEdit.mid).delete(); $('dlgHr').close(); } catch (err) { $('hrSt').textContent = 'No se pudo quitar.'; } };
+$('frmHr').onsubmit = async e => {
+  e.preventDefault(); if (!db || !psEdit) return; if (!hrCalc()) { $('hrSt').textContent = 'La salida tiene que ser después de la entrada.'; return; }
+  try { await guardarHoras(psEdit.mid, psEdit.f, $('hrE').value, $('hrS').value); $('dlgHr').close(); } catch (err) { $('hrSt').textContent = 'No se pudo guardar. Revisa tu internet.'; console.warn(err); }
+};
+async function pdfPagoSem(lunes){
+  const J = await cargarJsPDF(), doc = new J({ unit: 'mm', format: 'letter', orientation: 'landscape' }), W = 279.4, M = 10, filas = pagoSemana(lunes).filter(r => r.min || r.faltan || r.pagado), cfg = psCfg();
+  const tx = (s, x, y, size, bold, al, col) => { doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setFontSize(size); doc.setTextColor(...(col || [25, 25, 25])); doc.text(String(s), x, y, al ? { align: al } : undefined); };
+  let y = 12; try { const r = await fetch('/logo-negro.jpg'); if (r.ok) doc.addImage(new Uint8Array(await r.arrayBuffer()), 'JPEG', M, y - 4, 50, 8); } catch (_) {}
+  tx('Emitido el ' + fdate(today()), W - M, y, 8, false, 'right', [90, 90, 90]); y += 8; doc.setDrawColor(30); doc.setLineWidth(.4); doc.line(M, y, W - M, y);
+  y += 8; tx('Pago semanal de maestros', M, y, 16, true); y += 5; tx('Semana del ' + psRango(lunes), M, y, 9, false, null, [80, 80, 80]);
+  y += 9; const x0 = M + 44, cd = 21, xh = x0 + 7 * cd, cols = [xh + 11, xh + 23, xh + 41, W - M];
+  const cab = () => { tx('Maestro', M, y, 8, true); for (let i = 0; i < 7; i++) tx(DSEM[(i + 1) % 7] + ' ' + Number(masDias(lunes, i).slice(8)), x0 + (i + .5) * cd, y, 8, true, 'center'); ['Horas', 'Extra', 'Valor hora', 'A pagar'].forEach((t, i) => tx(t, cols[i], y, 8, true, 'right')); y += 2; doc.setLineWidth(.3); doc.setDrawColor(120); doc.line(M, y, W - M, y); };
+  cab();
+  for (const r of filas) {
+    if (y > 185) { doc.addPage(); y = 14; cab(); }
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.splitTextToSize(r.nombre, 42).slice(0, 2).forEach((l, i) => tx(l, M, y + 5 + i * 4, 9, true));
+    r.dias.forEach((d, i) => { const x = x0 + (i + .5) * cd; if (d.falta) { doc.setFillColor(253, 236, 200); doc.rect(x - cd / 2 + .5, y + .8, cd - 1, 9.6, 'F'); } tx(psCelda(d).replace('·', '-').replace('—', '-') + (d.cor ? ' *' : ''), x, y + 5, 8.5, !!d.min, 'center'); if (d.e) tx(d.e + (d.s ? ' a ' + d.s : ''), x, y + 8.8, 6.5, false, 'center', [110, 110, 110]); });
+    tx(hTxt(r.min), cols[0], y + 5, 9, false, 'right'); tx(r.extra ? hTxt(r.extra) : '-', cols[1], y + 5, 9, false, 'right'); tx(r.vh ? clp(r.vh) : '-', cols[2], y + 5, 9, false, 'right'); if (r.vd) tx('día ' + clp(r.vd), cols[2], y + 8.8, 6.5, false, 'right', [110, 110, 110]); tx(clp(r.total), cols[3], y + 5, 10, true, 'right');
+    if (r.pagado) tx('registrado ' + clp(r.pagado), cols[3], y + 8.8, 6.5, false, 'right', [110, 110, 110]);
+    y += 11.5; doc.setDrawColor(225); doc.setLineWidth(.15); doc.line(M, y, W - M, y);
+  }
+  if (!filas.length) { y += 7; tx('Sin horas registradas en esta semana.', M, y, 9); }
+  y += 7; tx('Total de la semana', M, y, 10, true); tx(hTxt(filas.reduce((a, r) => a + r.min, 0)), cols[0], y, 10, true, 'right'); tx(clp(filas.reduce((a, r) => a + r.total, 0)), cols[3], y, 11, true, 'right');
+  const nf = filas.reduce((a, r) => a + r.faltan, 0), notas = [];
+  if (nf) notas.push('Informe parcial: ' + (nf === 1 ? 'falta 1 día por completar' : 'faltan ' + nf + ' días por completar') + ' (en amarillo). No está sumado en el total.');
+  notas.push((aMin(cfg.colFin) > aMin(cfg.colIni) ? 'Se descuenta la colación de ' + cfg.colIni + ' a ' + cfg.colFin + '. ' : '') + 'Las horas extra se pagan al mismo valor.' + (cfg.porDia ? ' Valor hora = valor día × 5 ÷ ' + hTxt(semHorario(cfg)) + ' horas de la semana normal.' : '') + ' Faltas, vacaciones, días administrativos y feriados no suman. * = horas corregidas o completadas por el Jefe. «Registrado» = pagos ya cargados en PA+ con fecha de esa semana.');
+  y += 9; notas.forEach((n, i) => { doc.setFont('helvetica', nf && !i ? 'bold' : 'normal'); doc.setFontSize(nf && !i ? 9 : 7.5); doc.splitTextToSize(n, W - 2 * M).forEach(l => { tx(l, M, y, nf && !i ? 9 : 7.5, nf && !i, null, nf && !i ? [150, 80, 0] : [110, 110, 110]); y += 4; }); });
+  return doc.output('blob');
+}
+$('psPdf').onclick = async e => { const b = e.currentTarget; if (!downloads) { toast('La descarga no está disponible aquí.'); return; } b.disabled = true; try { await downloads.save({ filename: 'Pago semanal ' + psLunes + '.pdf', data: await pdfPagoSem(psLunes) }); } catch (err) { toast('No se pudo generar el PDF.'); console.warn(err); } finally { b.disabled = false; } };
+$('psXls').onclick = async () => {
+  if (!downloads) { toast('La descarga no está disponible aquí.'); return; }
+  try {
+    const X = await cargarXlsx(), f = pagoSemana(psLunes), wb = X.utils.book_new(), h = min => Math.round(min / 60 * 100) / 100;
+    const ws = X.utils.aoa_to_sheet([['Pago semanal · ' + psRango(psLunes)], [], ['Maestro', ...f.length ? f[0].dias.map((d, i) => DSEM[(i + 1) % 7] + ' ' + Number(d.f.slice(8))) : [], 'Horas', 'Extra', 'Valor hora', 'Valor día', 'A pagar', 'Días por completar', 'Pagos registrados'], ...f.map(r => [r.nombre, ...r.dias.map(d => d.min ? h(d.min) : psCelda(d) === '·' ? '' : psCelda(d)), h(r.min), h(r.extra), Math.round(r.vh), r.vd, r.total, r.faltan, r.pagado])]); ws['!cols'] = [{ wch: 24 }];
+    const det = X.utils.aoa_to_sheet([['Fecha', 'Maestro', 'Entrada', 'Salida', 'Horas sin colación', 'Origen'], ...f.flatMap(r => r.dias.filter(d => d.e).map(d => [d.f, r.nombre, d.e, d.s, h(d.min), d.cor ? 'Corregido por el Jefe' : 'Marcado por el maestro']))]); det['!cols'] = [{ wch: 12 }, { wch: 24 }];
+    X.utils.book_append_sheet(wb, ws, 'Pago semanal'); X.utils.book_append_sheet(wb, det, 'Detalle');
+    await downloads.save({ filename: 'Pago semanal ' + psLunes + '.xlsx', data: new Blob([X.write(wb, { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }) });
+  } catch (err) { toast('No se pudo generar el Excel.'); console.warn(err); }
+};
 const fdia = f => f ? String(f).slice(8,10) + '-' + String(f).slice(5,7) + '-' + String(f).slice(0,4) : '';
 const AHCOD = { '✓': ['Trabajó', 'ok'], 'MD': ['Atraso o medio día', 'md'], 'V': ['Vacaciones', 'va'], 'X': ['Faltó', 'fa'], 'AD': ['Administrativo', 'ad'], 'F': ['Feriado', 'fe'], 'DE': ['Despedido', 'de'], 'RE': ['Renunció', 're'] };
 
@@ -3376,6 +3526,8 @@ render();
   db.collection('partidas').onSnapshot(s => { partidasAll = {}; s.docs.forEach(d => { partidasAll[d.id] = d.data(); }); render(); }, () => {});
   db.collection('ingresos').onSnapshot(s => { ingresosDocs = s.docs.map(d => Object.assign({ id: d.id }, d.data())); ingresosAll = ingresosDocs.concat(histI); homeSig = ''; render(); }, () => {});
   db.collection('estadosPago').onSnapshot(s => { epDocs = {}; s.docs.forEach(d => { epDocs[d.id] = d.data(); }); try { if (document.getElementById('vRep') && !$('vRep').classList.contains('hide')) renderRep(); } catch(_) {} }, () => {});
+  db.doc('config/pagoSemanal').onSnapshot(d => { psCfgDoc = d.exists ? d.data() : null; renderMae(); }, () => {});
+  db.collection('horasCorregidas').onSnapshot(s => { horasCorr = {}; s.docs.forEach(d => { horasCorr[d.id] = d.data(); }); renderMae(); }, () => {});
   db.doc('config/banco').onSnapshot(d => { bancoDoc = d.exists ? d.data() : null; renderCaja(); }, () => {});
   db.doc('config/corte').onSnapshot(d => { corteDoc = d.exists ? d.data() : null; renderCaja(); }, () => {});
   db.collection('caja').onSnapshot(s => { cajaAll = s.docs.map(d => Object.assign({ id: d.id }, d.data())); renderCaja(); }, () => {});
