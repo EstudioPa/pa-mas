@@ -163,13 +163,25 @@
   // Con el permiso ya dado, vuelve a guardar la dirección de avisos al abrir (cambia al reinstalar la app).
   PA.avisosRegistrados = () => !!localStorage.getItem('paAvisoOk');
   // Con PA+ abierta en pantalla el aviso no lo muestra el teléfono: llega aquí. Se muestra igual (notificación + franja arriba).
+  // Avisos con la app abierta (pedido 22-12): burbuja animada al medio de la pantalla; al tocarla se abre lo que llegó; ✕ la cierra.
+  const burbuja = { lista: [], el: null };
+  function pintaBurbuja(){
+    if (!document.getElementById('paBurCss')) { const st = document.createElement('style'); st.id = 'paBurCss'; st.textContent = '@keyframes paFlota{0%,100%{transform:translate(-50%,-50%) translateY(0)}50%{transform:translate(-50%,-50%) translateY(-14px)}}@keyframes paLate{0%,100%{box-shadow:0 0 0 0 rgba(181,155,130,.7)}70%{box-shadow:0 0 0 18px rgba(181,155,130,0)}}#paBur{position:fixed;left:50%;top:50%;z-index:99998;animation:paFlota 2.6s ease-in-out infinite;font:15px/1.35 Montserrat,system-ui,sans-serif}#paBur .bb{width:78px;height:78px;border-radius:50%;border:0;background:#b59b82;color:#1c1a17;font-size:36px;display:grid;place-items:center;animation:paLate 1.8s infinite;cursor:pointer;position:relative}#paBur .n{position:absolute;top:-4px;right:-4px;background:#c0392b;color:#fff;border-radius:12px;min-width:24px;height:24px;font-size:13px;font-weight:700;display:grid;place-items:center;padding:0 6px}#paBur .x{position:absolute;top:-10px;left:-10px;width:30px;height:30px;border-radius:50%;border:0;background:#1d1b19;color:#fff;font-size:16px;cursor:pointer}#paBur .card{width:min(86vw,360px);background:#1d1b19;color:#fff;border-radius:18px;padding:14px 16px;box-shadow:0 12px 40px rgba(0,0,0,.45)}#paBur .it{display:block;width:100%;text-align:left;background:#2b2824;color:#fff;border:0;border-radius:12px;padding:10px 12px;margin:8px 0 0;font:inherit;cursor:pointer}#paBur .card .x{position:static;float:right;width:auto;height:auto;border-radius:8px;padding:2px 8px}'; document.head.appendChild(st); }
+    let el = document.getElementById('paBur'); if (!burbuja.lista.length) { if (el) el.remove(); return; }
+    if (!el) { el = document.createElement('div'); el.id = 'paBur'; document.body.appendChild(el); el.onclick = e => {
+      if (e.target.closest('.x')) { burbuja.lista = []; burbuja.abierta = false; pintaBurbuja(); return; }
+      const it = e.target.closest('[data-i]'); if (it) { const a = burbuja.lista[+it.dataset.i]; burbuja.lista = []; burbuja.abierta = false; pintaBurbuja(); window.dispatchEvent(new CustomEvent('pa-aviso', { detail: a })); return; }
+      if (e.target.closest('.bb')) { if (burbuja.lista.length === 1) { const a = burbuja.lista[0]; burbuja.lista = []; pintaBurbuja(); window.dispatchEvent(new CustomEvent('pa-aviso', { detail: a })); } else { burbuja.abierta = true; pintaBurbuja(); } } }; }
+    el.textContent = '';
+    if (burbuja.abierta) { el.style.animation = 'none'; el.style.transform = 'translate(-50%,-50%)'; const c = document.createElement('div'); c.className = 'card'; const x = document.createElement('button'); x.className = 'x'; x.textContent = '✕'; x.setAttribute('aria-label', 'Cerrar'); const h = document.createElement('b'); h.textContent = 'Avisos'; c.append(x, h);
+      burbuja.lista.forEach((a, i) => { const b = document.createElement('button'); b.className = 'it'; b.dataset.i = i; const t = document.createElement('b'); t.textContent = a.tit; const d = document.createElement('div'); d.textContent = a.txt; b.append(t, d); c.appendChild(b); }); el.appendChild(c); return; }
+    el.style.animation = ''; el.style.transform = '';
+    const bb = document.createElement('button'); bb.className = 'bb'; bb.setAttribute('aria-label', 'Abrir aviso: ' + burbuja.lista[burbuja.lista.length - 1].tit); bb.textContent = '💬'; const n = document.createElement('span'); n.className = 'n'; n.textContent = burbuja.lista.length; bb.appendChild(n);
+    const x = document.createElement('button'); x.className = 'x'; x.textContent = '✕'; x.setAttribute('aria-label', 'Cerrar avisos'); el.append(bb, x);
+  }
+  PA.burbuja = (tit, txt) => { burbuja.lista.push({ tit, txt }); burbuja.abierta = false; pintaBurbuja(); try { navigator.vibrate && navigator.vibrate(200); } catch (_) {} };
   try { if (firebase.messaging && firebase.messaging.isSupported()) firebase.messaging().onMessage(p => {
-    const n = p.notification || p.data || {}, tit = n.title || 'PA+', txt = n.body || '';
-    (swListo || Promise.resolve(null)).then(reg => { if (reg && 'Notification' in window && Notification.permission === 'granted') reg.showNotification(tit, { body: txt, icon: '/icons/icon-192-v4.png', badge: '/icons/icon-192-v4.png', data: { url: '/' } }); }).catch(() => {});
-    const d = document.createElement('div'); d.setAttribute('role', 'alert');
-    d.style.cssText = 'position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 10px);z-index:9999;background:#1d1b19;color:#fff;border-radius:14px;padding:12px 16px;box-shadow:0 8px 30px rgba(0,0,0,.35);font:15px/1.35 Montserrat,system-ui,sans-serif;cursor:pointer';
-    const b = document.createElement('b'); b.textContent = tit; const sp = document.createElement('div'); sp.textContent = txt; d.append(b, sp);
-    d.onclick = () => d.remove(); document.body.appendChild(d); setTimeout(() => d.remove(), 12000);
+    const n = p.notification || p.data || {}; PA.burbuja(n.title || 'PA+', n.body || '');
   }); } catch (_) {}
   autorizado.then(() => { try { if ('Notification' in window && Notification.permission === 'granted') PA.activarAvisos().catch(() => {}); } catch (_) {} });
   PA.estadoAvisos = () => ('Notification' in window) ? Notification.permission : 'no-soportado';
