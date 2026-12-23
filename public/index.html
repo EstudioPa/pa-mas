@@ -2839,29 +2839,32 @@ setInterval(() => document.querySelectorAll('[data-desde]').forEach(el => { if (
 let marcando = false;
 const distM = (a, b) => { const R = 6371000, r = x => x * Math.PI / 180, dLat = r(b.lat - a.lat), dLng = r(b.lng - a.lng), h = Math.sin(dLat/2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLng/2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
 function posicion(){ return new Promise(res => { if (!navigator.geolocation) return res({ error: 'sin_gps' }); try { if (document.featurePolicy && !document.featurePolicy.allowsFeature('geolocation')) return res({ error: 'bloqueado' }); } catch(_) {} navigator.geolocation.getCurrentPosition(p => res({ lat: p.coords.latitude, lng: p.coords.longitude, prec: Math.round(p.coords.accuracy) }), e => res({ error: e.code === 1 ? 'sin_permiso' : 'sin_senal' }), { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 }); }); }
+let salidaPend = 0;
+function avisoMarca(t){ $('msg').textContent = t; toast(t); }
 async function marcar(tipo){
   if (marcando) return;
   const r0 = hoyReg();
-  if (tipo === 'salida' && r0 && r0.entrada && Date.now() - new Date(r0.entrada.hora) < 5 * 60000) { $('msg').textContent = 'Ya marcaste tu entrada a las ' + hhmm(r0.entrada.hora) + '. La salida se marca al terminar el día.'; return; }
+  // salida muy seguida de la entrada: pide un segundo toque en vez de no hacer nada (pedido 22-12: «cuando marco la salida, no se aprieta»)
+  if (tipo === 'salida' && r0 && r0.entrada && Date.now() - new Date(r0.entrada.hora) < 5 * 60000 && Date.now() - salidaPend > 10000) { salidaPend = Date.now(); avisoMarca('Entraste a las ' + hhmm(r0.entrada.hora) + '. ¿Seguro que ya te vas? Toca de nuevo para marcar la salida.'); return; }
   if (tipo === 'entrada' && r0 && r0.entrada) return;
   marcando = true;
   const hoy = hoyISO(), id = hoy + '--' + obraId, marca = { hora: new Date().toISOString() }, zona = (proyectos[obraId] || {}).ubicacion;
   try {
     if (zona && zona.lat != null) {
-      $('msg').textContent = 'Revisando tu ubicación…';
+      avisoMarca('Revisando tu ubicación…');
       const p = await posicion();
       if (p.error) {
         marca.geo = { verificada: false, motivo: p.error };
-        if (zona.exigir) { $('msg').textContent = p.error === 'sin_permiso' ? 'Para marcar, permite que la app vea tu ubicación.' : 'No pudimos ver tu ubicación. Sal al aire libre e intenta de nuevo.'; return; }
+        if (zona.exigir) { avisoMarca(p.error === 'sin_permiso' ? 'Para marcar, permite que la app vea tu ubicación.' : 'No pudimos ver tu ubicación. Sal al aire libre e intenta de nuevo.'); return; }
       } else {
         const d = Math.round(distM(zona, p)); marca.geo = { verificada: d <= zona.radio, dist: d, prec: p.prec, lat: Number(p.lat.toFixed(5)), lng: Number(p.lng.toFixed(5)) };
-        if (d > zona.radio) { $('msg').textContent = 'Estás a ' + (d >= 1000 ? (d / 1000).toFixed(1).replace('.', ',') + ' km' : d + ' m') + ' de la obra. Para marcar debes estar a menos de ' + zona.radio + ' m.'; return; }
+        if (d > zona.radio) { avisoMarca('Estás a ' + (d >= 1000 ? (d / 1000).toFixed(1).replace('.', ',') + ' km' : d + ' m') + ' de la obra. Para marcar debes estar a menos de ' + zona.radio + ' m.'); return; }
       }
     }
     if (dueno) { if (zona && zona.lat != null && (!marca.geo || !marca.geo.verificada)) marca.geo = { verificada: true, dist: 42, ejemplo: true }; let d = demoAsis.find(x => x.id === id); if (!d) { d = { id, fecha: hoy, obra: obraId }; demoAsis.push(d); } d[tipo] = marca; }
-    else { if (!db || !myId) return; const prev = miAsis.find(x => x.id === id) || {}; const d = Object.assign({ fecha: hoy, obra: obraId, nombre: (asignaciones[myId] || {}).nombre || '' }, prev, { [tipo]: marca }); delete d.id; await db.doc('asistencia/' + myId + '/dias/' + id).set(d); }
-    $('msg').textContent = (tipo === 'entrada' ? 'Entrada marcada a las ' : 'Salida marcada a las ') + hhmm(marca.hora) + (marca.geo ? (marca.geo.verificada ? ', en la obra (' + marca.geo.dist + ' m).' : '. No se pudo verificar tu ubicación.') : '.');
-  } catch (err) { $('msg').textContent = 'No se pudo marcar. Revisa tu internet y toca de nuevo.'; console.warn(err); }
+    else { if (!db || !myId) return; const prev = miAsis.find(x => x.id === id) || {}; const d = Object.assign({ fecha: hoy, obra: obraId, nombre: (asignaciones[myId] || {}).nombre || '' }, prev, { [tipo]: marca }); delete d.id; await sinEsperar(db.doc('asistencia/' + myId + '/dias/' + id).set(d)); }
+    avisoMarca((tipo === 'entrada' ? 'Entrada marcada a las ' : 'Salida marcada a las ') + hhmm(marca.hora) + (marca.geo ? (marca.geo.verificada ? ', en la obra (' + marca.geo.dist + ' m).' : '. No se pudo verificar tu ubicación.') : '.'));
+  } catch (err) { avisoMarca('No se pudo marcar. Revisa tu internet y toca de nuevo.'); console.warn(err); }
   finally { marcando = false; renderMiAsi(); renderMh(); }
 }
 $('miAsi').onclick = e => { const b = e.target.closest('[data-marca]'); if (b) marcar(b.dataset.marca); };

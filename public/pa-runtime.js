@@ -271,6 +271,9 @@
   };
 
   autorizado.then(() => { if (/[?&]traer\b/.test(location.search) && PA.rol === 'jefe') setTimeout(PA.abrirImportar, 1500); });
+  // Respaldo (22-12): si una foto /_blob/ no carga (celular recién instalado, el service worker aún no la sirve), se pide directo a Storage.
+  document.addEventListener('error', e => { const im = e.target; if (!im || im.tagName !== 'IMG' || im.dataset.paRetry) return; const m = String(im.getAttribute('src') || '').match(/^\/_blob\/([^?#]+)/); if (!m) return;
+    im.dataset.paRetry = '1'; autorizado.then(() => PA.blobUrl(decodeURIComponent(m[1]))).then(u => { if (u && !u.startsWith('/_blob/')) im.src = u; }).catch(() => {}); }, true);
   autorizado.then(() => {
     fs.collection('blobs').onSnapshot(s => { s.docChanges().forEach(ch => { if (ch.type === 'removed') delete mapaBlobs[ch.doc.id]; else mapaBlobs[ch.doc.id] = ch.doc.data().url; }); enviarMapa(); }, () => {});
   });
