@@ -2,6 +2,8 @@
 //  - avisoNueve: lunes a viernes 9:00 (Santiago), avisa al maestro que no ha marcado y al Jefe con la lista.
 //  - limpiarFotos: cada noche borra las FOTOS de más de 2 años (nunca los PDF ni los planos; los datos se quedan).
 const { onSchedule } = require('firebase-functions/v2/scheduler');
+const { onRequest } = require('firebase-functions/v2/https');
+const { getAuth } = require('firebase-admin/auth');
 const { initializeApp } = require('firebase-admin/app');
 const { getFirestore } = require('firebase-admin/firestore');
 const { getStorage } = require('firebase-admin/storage');
@@ -165,3 +167,22 @@ async function volcar(){
 }
 
 exports.volcarPlanilla = onSchedule({ schedule: '15 19 * * 1-6', timeZone: TZ, region: 'us-central1' }, async () => { console.log('filas', await volcar()); });
+
+// Lectura de facturas con IA (pedido 22-12: «ahora no me está leyendo las facturas solas»). Solo Jefes.
+// Gemini en Vertex AI del mismo proyecto: se cobra al proyecto, sin claves. La app la llama por /api/leer-factura (Hosting).
+const JEFES = ['jgermain1995@gmail.com', 'sebastiandiaz.arq@gmail.com'];
+const MODELO = 'gemini-2.5-flash';
+exports.leerFactura = onRequest({ region: 'us-central1', timeoutSeconds: 120, memory: '512MiB', maxInstances: 5 }, async (req, res) => {
+  try {
+    if (req.method !== 'POST') return res.status(405).send('POST');
+    const tk = String(req.get('Authorization') || '').replace(/^Bearer /, ''); let u; try { u = await getAuth().verifyIdToken(tk); } catch (_) { return res.status(401).send('sin sesión'); }
+    if (!u.email || !JEFES.includes(String(u.email).toLowerCase()) || !u.email_verified) return res.status(403).send('solo Jefes');
+    const { prompt, imgs } = req.body || {}; if (!prompt || !Array.isArray(imgs) || !imgs.length) return res.status(400).send('faltan datos');
+    const parts = imgs.slice(0, 4).map(i => ({ inlineData: { mimeType: String(i.mime || 'image/jpeg'), data: String(i.data || '') } })); parts.push({ text: String(prompt).slice(0, 8000) });
+    const cli = await new GoogleAuth({ scopes: ['https://www.googleapis.com/auth/cloud-platform'] }).getClient();
+    const url = 'https://us-central1-aiplatform.googleapis.com/v1/projects/' + (process.env.GCLOUD_PROJECT || 'pa-mas') + '/locations/us-central1/publishers/google/models/' + MODELO + ':generateContent';
+    const r = await cli.request({ url, method: 'POST', data: { contents: [{ role: 'user', parts }], generationConfig: { temperature: 0, responseMimeType: 'application/json', thinkingConfig: { thinkingBudget: 0 } } } });
+    const text = (((r.data.candidates || [])[0] || {}).content || {}).parts?.map(p => p.text || '').join('') || '';
+    res.json({ text });
+  } catch (e) { console.error('leerFactura', e?.response?.data || e); res.status(500).send('no se pudo leer'); }
+});

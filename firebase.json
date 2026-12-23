@@ -14,7 +14,7 @@
         { "key": "Permissions-Policy", "value": "geolocation=(self), camera=(self), microphone=(self)" }
       ] }
     ],
-    "rewrites": [{ "source": "**", "destination": "/index.html" }]
+    "rewrites": [{ "source": "/api/leer-factura", "function": { "functionId": "leerFactura", "region": "us-central1" } }, { "source": "**", "destination": "/index.html" }]
   },
   "firestore": { "rules": "firestore.rules", "indexes": "firestore.indexes.json" },
   "storage": { "rules": "storage.rules" },

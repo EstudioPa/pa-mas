@@ -197,6 +197,16 @@
     } catch (_) { return blob; }
   }
 
+  // ---------- Lectura de facturas con IA (pedido 22-12): función leerFactura en Firebase (Gemini en Vertex AI, sin claves) ----------
+  async function leerLado(blob, lado, q){ if (!/^image\//i.test(blob.type || '')) return blob; try { const bmp = await createImageBitmap(blob), s = Math.min(1, lado / Math.max(bmp.width, bmp.height)); if (s === 1 && blob.size < 3e6) return blob;
+    const c = document.createElement('canvas'); c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); return await new Promise(r => c.toBlob(b => r(b || blob), 'image/jpeg', q)); } catch (_) { return blob; } }
+  const a64 = b => new Promise((ok, mal) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1]); fr.onerror = mal; fr.readAsDataURL(b); });
+  const nsSample = async (prompt, op) => { op = op || {}; const imgs = [];
+    for (const b of (op.images || []).slice(0, 4)) { const x = await leerLado(b, 2000, 0.8); imgs.push({ mime: x.type || 'image/jpeg', data: await a64(x) }); }
+    const tk = await auth.currentUser.getIdToken();
+    const r = await fetch('/api/leer-factura', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tk }, body: JSON.stringify({ prompt, imgs }), signal: op.signal });
+    if (!r.ok) throw new Error('lectura ' + r.status + ' ' + (await r.text()).slice(0, 200)); const j = await r.json(); return { text: j.text || '' }; };
+
   // ---------- Lo que index.html pide con claude.use(...) ----------
   const nsUser = {
     id: async () => auth.currentUser ? auth.currentUser.uid : '',
@@ -298,7 +308,8 @@
         case 'user': return nsUser;
         case 'assets': return nsAssets;
         case 'downloads': return nsDownloads;
-        default: return null; // sample (lectura con IA), dictation: no se usan en PA+
+        case 'sample': return PA.rol === 'jefe' ? nsSample : null;
+        default: return null; // dictation: no se usa en PA+
       }
     }
   };
