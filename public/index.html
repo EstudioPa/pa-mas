@@ -490,7 +490,7 @@ table.ahc{width:auto!important;border-collapse:separate;border-spacing:2px}table
 <div id="maeList" class="list"></div>
 <div id="maeEx"></div>
 <h2 id="repMesH">Reporte de fin de mes para el contador</h2>
-<p class="pct" style="margin-top:-4px">Días trabajados, vacaciones, faltas y pagos de cada maestro en el mes. El contador ve este mismo reporte en su sección.</p>
+<p class="pct" style="margin-top:-4px">Días trabajados, vacaciones, faltas y pagos de cada maestro en el mes. El total estimado se calcula igual que el pago semanal, con feriados y vacaciones. El contador ve este mismo reporte en su sección.</p>
 <div class="tools"><select id="rmMes" aria-label="Mes" style="flex:0 1 220px"></select><button id="rmXlsx" class="btn sm">Descargar Excel del mes</button></div>
 <div id="rmT"></div>
 <h2>Contador</h2>
@@ -1839,23 +1839,25 @@ function resumenMes(mes){
     for (const r of (m.userId ? asisPor[m.userId] || [] : [])) if (String(r.fecha).startsWith(mes) && r.entrada) { det[r.fecha.slice(8)] = '✓'; horas += horasEntre(r.entrada.hora, r.salida && r.salida.hora); }
     for (const r of asisManual) if (r.maestro === m.id && String(r.fecha).startsWith(mes) && (r.presente || r.ausente) && !(r.ausente && det[r.fecha.slice(8)] === '✓')) det[r.fecha.slice(8)] = codMan(r);
     const v = Object.values(det), cnt = c => v.filter(x => x === c).length, dias = v.reduce((a,c) => a + (COD_DIA[c] || 0), 0), pagos = pagosDe(m, mes);
-    return { id: m.id, nombre: m.nombre, rut: m.rut || '', baja: !!m.baja, dias, md: cnt('MD'), vac: cnt('V'), faltas: cnt('X'), adm: cnt('AD'), fer: cnt('F'), horas: Math.round(horas * 10) / 10, valorDia: Number(m.valorDia) || 0, valorHora: Number(m.valorHora) || 0, pagos, det };
-  }).filter(r => r.dias || r.vac || r.faltas || r.adm || r.pagos || (!r.baja && r.det && Object.keys(r.det).length)).sort((a,b) => a.nombre.localeCompare(b.nombre));
+    // Total estimado: mismas reglas del pago semanal (pedido 23-12-2026)
+    const cfg = psCfg(), vh = valorHoraDe(m, cfg), dp = diasPagados(m, Array.from({ length: ult }, (_, i) => mes + '-' + String(i + 1).padStart(2, '0')), cfg);
+    return { id: m.id, nombre: m.nombre, rut: m.rut || '', baja: !!m.baja, dias, md: cnt('MD'), vac: cnt('V'), faltas: cnt('X'), adm: cnt('AD'), fer: cnt('F'), horas: Math.round(horas * 10) / 10, valorDia: Number(m.valorDia) || 0, valorHora: Math.round(vh), total: Math.round(dp.reduce((a, d) => a + d.min + d.pag, 0) / 60 * vh), faltan: dp.filter(d => d.falta).length, pagos, det };
+  }).filter(r => r.dias || r.total || r.vac || r.faltas || r.adm || r.pagos || (!r.baja && r.det && Object.keys(r.det).length)).sort((a,b) => a.nombre.localeCompare(b.nombre));
 }
-const totFila = r => r.valorHora && r.horas ? r.horas * r.valorHora : r.dias * r.valorDia;
+const totFila = r => r.total != null ? r.total : r.valorHora && r.horas ? r.horas * r.valorHora : r.dias * r.valorDia;
 function mesesConDatos(){ const s = new Set(); for (const h of asisHist) for (const k of Object.keys(h.dias || {})) if (COD_DIA[h.dias[k]]) s.add(h.anio + '-' + k.slice(0,2)); for (const u in asisPor) for (const r of asisPor[u]) if (r.fecha) s.add(r.fecha.slice(0,7)); for (const r of asisManual) if (r.fecha) s.add(r.fecha.slice(0,7)); s.add(today().slice(0,7)); return [...s].filter(m => m <= today().slice(0,7)).sort().reverse(); }
 const nomMes = m => cap(MESES[Number(m.slice(5,7)) - 1] || '') + ' ' + m.slice(0,4);
 function tablaMes(filas, conTotal){
   if (!filas.length) return '<div class="pct">Sin asistencia ni pagos registrados ese mes.</div>';
   const nf = x => String(x).replace('.', ',');
-  return `<div class="tbl"><table><thead><tr><th>Trabajador</th><th>Días trabajados</th><th>Medios días</th><th>Vacaciones</th><th>Faltas</th><th>Administrativos</th><th>Horas (app)</th><th>Pagos registrados</th>${conTotal ? '<th>Total estimado</th>' : ''}</tr></thead><tbody>${filas.map(r => `<tr><td>${esc(r.nombre)}${r.baja ? ' <span class="pct">(ex)</span>' : ''}</td><td>${nf(r.dias)}</td><td>${r.md || '—'}</td><td>${r.vac || '—'}</td><td>${r.faltas || '—'}</td><td>${r.adm || '—'}</td><td>${r.horas ? nf(r.horas) : '—'}</td><td>${r.pagos ? clp(r.pagos) : '—'}</td>${conTotal ? `<td>${totFila(r) ? clp(totFila(r)) : '—'}</td>` : ''}</tr>`).join('')}</tbody><tfoot><tr><td>Total</td><td>${nf(filas.reduce((a,r) => a + r.dias, 0))}</td><td>${filas.reduce((a,r) => a + r.md, 0)}</td><td>${filas.reduce((a,r) => a + r.vac, 0)}</td><td>${filas.reduce((a,r) => a + r.faltas, 0)}</td><td>${filas.reduce((a,r) => a + (r.adm || 0), 0)}</td><td>${nf(Math.round(filas.reduce((a,r) => a + r.horas, 0) * 10) / 10)}</td><td>${clp(filas.reduce((a,r) => a + r.pagos, 0))}</td>${conTotal ? `<td>${clp(filas.reduce((a,r) => a + totFila(r), 0))}</td>` : ''}</tr></tfoot></table></div>`;
+  return `<div class="tbl"><table><thead><tr><th>Trabajador</th><th>Días trabajados</th><th>Medios días</th><th>Vacaciones</th><th>Faltas</th><th>Administrativos</th><th>Horas (app)</th><th>Pagos registrados</th>${conTotal ? '<th>Total estimado</th>' : ''}</tr></thead><tbody>${filas.map(r => `<tr><td>${esc(r.nombre)}${r.baja ? ' <span class="pct">(ex)</span>' : ''}</td><td>${nf(r.dias)}</td><td>${r.md || '—'}</td><td>${r.vac || '—'}</td><td>${r.faltas || '—'}</td><td>${r.adm || '—'}</td><td>${r.horas ? nf(r.horas) : '—'}</td><td>${r.pagos ? clp(r.pagos) : '—'}</td>${conTotal ? `<td>${totFila(r) ? clp(totFila(r)) : '—'}${r.faltan ? `<br><span class="pct">${r.faltan === 1 ? 'falta 1 día por completar' : 'faltan ' + r.faltan + ' días por completar'}</span>` : ''}</td>` : ''}</tr>`).join('')}</tbody><tfoot><tr><td>Total</td><td>${nf(filas.reduce((a,r) => a + r.dias, 0))}</td><td>${filas.reduce((a,r) => a + r.md, 0)}</td><td>${filas.reduce((a,r) => a + r.vac, 0)}</td><td>${filas.reduce((a,r) => a + r.faltas, 0)}</td><td>${filas.reduce((a,r) => a + (r.adm || 0), 0)}</td><td>${nf(Math.round(filas.reduce((a,r) => a + r.horas, 0) * 10) / 10)}</td><td>${clp(filas.reduce((a,r) => a + r.pagos, 0))}</td>${conTotal ? `<td>${clp(filas.reduce((a,r) => a + totFila(r), 0))}</td>` : ''}</tr></tfoot></table></div>`;
 }
 async function excelMes(mes, filas){
   const msg = rol === 'contador' ? $('cMsg') : $('msg');
   if (!downloads) { msg.textContent = 'La descarga no está disponible aquí.'; return; }
   try {
     const X = await cargarXlsx(), wb = X.utils.book_new(), ult = new Date(Number(mes.slice(0,4)), Number(mes.slice(5,7)), 0).getDate();
-    const r1 = X.utils.aoa_to_sheet([['Estudio PA+ · Asistencia y pagos de ' + nomMes(mes)], [], ['Trabajador', 'RUT', 'Días trabajados', 'Medios días', 'Vacaciones', 'Faltas', 'Administrativos', 'Feriados', 'Horas (app)', 'Valor día', 'Valor hora', 'Total estimado', 'Pagos registrados'], ...filas.map(r => [r.nombre, r.rut, r.dias, r.md, r.vac, r.faltas, r.adm || 0, r.fer, r.horas, r.valorDia, r.valorHora, Math.round(totFila(r)), r.pagos])]);
+    const r1 = X.utils.aoa_to_sheet([['Estudio PA+ · Asistencia y pagos de ' + nomMes(mes)], [], ['Trabajador', 'RUT', 'Días trabajados', 'Medios días', 'Vacaciones', 'Faltas', 'Administrativos', 'Feriados', 'Horas (app)', 'Valor día', 'Valor hora', 'Total estimado', 'Pagos registrados', 'Días por completar (no sumados)'], ...filas.map(r => [r.nombre, r.rut, r.dias, r.md, r.vac, r.faltas, r.adm || 0, r.fer, r.horas, r.valorDia, r.valorHora, Math.round(totFila(r)), r.pagos, r.faltan || 0])]);
     r1['!cols'] = [{wch:24},{wch:13},{wch:10},{wch:9},{wch:10},{wch:8},{wch:10},{wch:8},{wch:9},{wch:10},{wch:10},{wch:13},{wch:14}]; X.utils.book_append_sheet(wb, r1, 'Resumen');
     const dias = [...Array(ult)].map((_, i) => String(i + 1).padStart(2,'0'));
     const r2 = X.utils.aoa_to_sheet([['Trabajador', ...dias.map(Number)], ...filas.map(r => [r.nombre, ...dias.map(d => r.det[d] === '✓' ? 'T' : r.det[d] || '')]), [], ['T = trabajó · MD = medio día · V = vacaciones · X = faltó · F = feriado · DE = despedido · RE = renunció']]);
@@ -2607,11 +2609,15 @@ function diaPago(m, f, cfg, cod){
 }
 // Todo lo que se llama «Piwi» es el Jefe haciendo pruebas (23-12-2026): se ve en la lista, pero no suma ni sale en el PDF o el Excel, ni en el reporte del mes para el contador.
 const esPrueba = m => /^piwi\b/i.test(String(m.nombre || '').trim());
+// Días de un maestro con lo que se paga en cada uno: min = trabajado, pag = feriado o vacaciones. Lo usan el pago semanal y el reporte del mes.
+function diasPagados(m, fs, cfg){
+  const cods = {}; for (const a of new Set(fs.map(f => f.slice(0,4)))) { const c = codigosAnio(m, a); fs.forEach(f => { if (f.startsWith(a)) cods[f] = c[f.slice(5)] || (FERIADOS.has(f) ? 'F' : ''); }); }
+  return fs.map(f => { const d = diaPago(m, f, cfg, cods[f]); return Object.assign(d, { pag: minPagado(m, d, cfg) }); });
+}
 function pagoSemana(lunes){
   const cfg = psCfg(), fs = Array.from({ length: 7 }, (_, i) => masDias(lunes, i));
   return maestrosAll.map(m => {
-    const cods = {}; for (const a of new Set(fs.map(f => f.slice(0,4)))) { const c = codigosAnio(m, a); fs.forEach(f => { if (f.startsWith(a)) cods[f] = c[f.slice(5)] || (FERIADOS.has(f) ? 'F' : ''); }); }
-    const dias = fs.map(f => { const d = diaPago(m, f, cfg, cods[f]); return Object.assign(d, { pag: minPagado(m, d, cfg) }); }), pag = dias.reduce((a, d) => a + d.pag, 0), min = dias.reduce((a, d) => a + d.min, 0), extra = dias.reduce((a, d) => a + (d.min ? Math.max(0, d.min - minHorario(d.f, cfg)) : 0), 0);
+    const dias = diasPagados(m, fs, cfg), pag = dias.reduce((a, d) => a + d.pag, 0), min = dias.reduce((a, d) => a + d.min, 0), extra = dias.reduce((a, d) => a + (d.min ? Math.max(0, d.min - minHorario(d.f, cfg)) : 0), 0);
     const vh = valorHoraDe(m, cfg), vd = Number(m.valorDia) || 0;
     return { id: m.id, nombre: m.nombre || '', baja: !!m.baja, prueba: esPrueba(m), dias, min, pag, extra, vh, vd, faltan: dias.filter(d => d.falta).length, total: Math.round((min + pag) / 60 * vh), pagado: pagosEntre(m, f => f >= fs[0] && f <= fs[6]) };
   }).filter(r => !r.baja || r.min || r.pag || r.faltan || r.pagado).sort((a, b) => a.prueba - b.prueba || a.nombre.localeCompare(b.nombre));
