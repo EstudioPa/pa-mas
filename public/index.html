@@ -439,7 +439,7 @@ table.ahc{width:auto!important;border-collapse:separate;border-spacing:2px}table
 <div id="libro" class="list"></div>
 </section>
 <section id="vRep" class="hide">
-<div class="tools"><button id="bXlsx" class="btn alt sm">Descargar reporte en Excel</button><button id="bEpPdf" class="btn alt sm">Estado de pago en PDF</button><button id="bEpArq" class="btn alt sm">Estado de pago para el arquitecto (PDF)</button><button id="bPar" class="btn alt sm">Asignar gastos a partidas</button></div>
+<div class="tools"><button id="bXlsx" class="btn alt sm">Descargar reporte en Excel</button><button id="bEpArq" class="btn sm">Estado de pago (PDF)</button><button id="bEpPdf" class="btn alt sm">Uso de lo pagado (interno, PDF)</button><button id="bPar" class="btn alt sm">Asignar gastos a partidas</button></div>
 <h2>Estado de pago</h2>
 <div class="rcard">
 <div class="two"><div class="f"><label for="epCorte">Fecha de corte</label><input id="epCorte" type="date"></div>
@@ -3138,12 +3138,13 @@ $('bEpArq').onclick = async () => {
     for (const [i, s] of ['Constructor · Estudio PA+', 'Inspección técnica / Arquitecto', 'Mandante'].entries()) { const x = M + 10 + i * 92; doc.line(x, y, x + 70, y); y += 4; t(s, x + 35, 8, false, 'center', [90, 90, 90]); y -= 4; }
     const nP = doc.getNumberOfPages(); for (let i = 1; i <= nP; i++) { doc.setPage(i); doc.setFontSize(7); doc.setTextColor(140); doc.text('Valores con IVA incluido. Página ' + i + ' de ' + nP, W - M, H - 6, { align: 'right' }); }
     if (epArqBlob) return doc.output('blob');
-    await downloads.save({ filename: 'Estado de pago N ' + (c.cfg.n || '') + ' ' + nom.replace(/[\\/:*?"<>|]/g,'') + ' (arquitecto).pdf', data: doc.output('blob') });
+    await downloads.save({ filename: 'Estado de pago N ' + (c.cfg.n || '') + ' ' + nom.replace(/[\\/:*?"<>|]/g,'') + '.pdf', data: doc.output('blob') });
     $('msg').textContent = 'Estado de pago descargado.';
   } catch (err) { $('msg').textContent = 'No se pudo generar el estado de pago.'; console.warn(err); if (epArqBlob) throw err; }
 };
 let epSoloBlob = false;
-async function epPdfBlob(){ epSoloBlob = true; try { return await $('bEpPdf').onclick(); } finally { epSoloBlob = false; } }
+// Formato oficial de estado de pago (aprobado por el Jefe 22-12): el «para el arquitecto». Es el que se adjunta al informe del cliente.
+async function epPdfBlob(){ epArqBlob = true; try { return await $('bEpArq').onclick(); } finally { epArqBlob = false; } }
 $('bEpPdf').onclick = async () => {
   if (!downloads && !epSoloBlob) { $('msg').textContent = 'La descarga no está disponible aquí.'; return; }
   if (!epSoloBlob) $('msg').textContent = 'Preparando el PDF…';
