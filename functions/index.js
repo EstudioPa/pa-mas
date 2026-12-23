@@ -1,6 +1,6 @@
 // PA+ · tareas automáticas en Firebase.
 //  - avisoNueve: lunes a viernes 9:00 (Santiago), avisa al maestro que no ha marcado y al Jefe con la lista.
-//  - volcarPlanilla: lun–sáb cada 2 horas (9:15 a 19:15) copia PA+ a la pestaña «PA+ datos» (pedido 23-12: más de una vez al día).
+//  - volcarPlanilla: lun–sáb cada hora (8:15 a 20:15) copia PA+ a la pestaña «PA+ datos» (pedido 23-12: más de una vez al día).
 //  - limpiarFotos: cada noche borra las FOTOS de más de 2 años (nunca los PDF ni los planos; los datos se quedan).
 const { onSchedule } = require('firebase-functions/v2/scheduler');
 const { initializeApp } = require('firebase-admin/app');
@@ -165,4 +165,4 @@ async function volcar(){
   return filas.length - 1;
 }
 
-exports.volcarPlanilla = onSchedule({ schedule: '15 9-19/2 * * 1-6', timeZone: TZ, region: 'us-central1' }, async () => { console.log('filas', await volcar()); });
+exports.volcarPlanilla = onSchedule({ schedule: '15 8-20 * * 1-6', timeZone: TZ, region: 'us-central1' }, async () => { console.log('filas', await volcar()); });
