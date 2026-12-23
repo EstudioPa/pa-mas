@@ -38,9 +38,18 @@ async function avisarComunicados(desde){
   }
 }
 
+// Aviso a los Jefes cuando alguien pide acceso (maestro, cliente o contador), una vez por solicitud.
+async function avisarSolicitudes(){
+  const s = await db.collection('solicitudes').get(), nuevas = s.docs.filter(d => !d.data().avisadoJefes); if (!nuevas.length) return;
+  const av = await db.collection('avisos').where('rol', '==', 'jefe').get(), tokens = av.docs.map(d => d.data().token);
+  for (const d of nuevas) { const x = d.data(), tipo = x.tipo === 'contador' ? 'contador' : x.tipo === 'maestro' ? 'maestro' : 'cliente';
+    await d.ref.set({ avisadoJefes: new Date().toISOString() }, { merge: true });
+    await enviar(tokens, 'PA+ · Solicitud de acceso', (x.nombre || 'Alguien') + ' pidió acceso como ' + tipo + '. Apruébalo en ' + (tipo === 'cliente' ? 'el Libro de la obra.' : 'Maestros.')); }
+}
 exports.avisoPedido = onSchedule({ schedule: 'every 1 minutes', timeZone: TZ, region: 'us-central1' }, async () => {
   const desde = new Date(Date.now() - 30 * 60000).toISOString();
   await avisarComunicados(desde);
+  await avisarSolicitudes();
   // creadoServidor = hora en que llegó al servidor (un pedido hecho sin señal llega después); creadoEn queda para los antiguos.
   const [s1, s2] = await Promise.all([db.collection('pedidos').where('creadoEn', '>=', desde).get(), db.collection('pedidos').where('creadoServidor', '>=', new Date(Date.now() - 30 * 60000)).get()]);
   const vistos = new Set(), nuevos = [...s1.docs, ...s2.docs].filter(d => !vistos.has(d.id) && vistos.add(d.id) && !d.data().avisadoJefes); if (!nuevos.length) return;
