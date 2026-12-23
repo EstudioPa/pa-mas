@@ -3,8 +3,8 @@
 self.window = self;
 importScripts('/lib/firebase-app-compat.js', '/lib/firebase-messaging-compat.js', '/config.js');
 
-const VERSION = 'pa-v9';
-const BASE = ['/', '/index.html', '/config.js', '/pa-runtime.js', '/manifest.webmanifest', '/logo-blanco.png', '/logo-negro.jpg', '/logo-pa.png',
+const VERSION = 'pa-v10';
+const BASE = ['/', '/index.html', '/config.js', '/pa-runtime.js', '/agentes.js', '/manifest.webmanifest', '/logo-blanco.png', '/logo-negro.jpg', '/logo-pa.png',
   '/icons/icon-192-v4.png', '/icons/icon-512-v4.png', '/lib/firebase-app-compat.js', '/lib/firebase-auth-compat.js',
   '/lib/firebase-firestore-compat.js', '/lib/firebase-storage-compat.js', '/lib/firebase-messaging-compat.js', '/lib/jsQR.js', '/lib/qrcode.js'];
 

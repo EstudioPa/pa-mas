@@ -1,6 +1,7 @@
 // PA+ · tareas automáticas en Firebase.
 //  - avisoNueve: lunes a viernes 9:00 (Santiago), avisa al maestro que no ha marcado y al Jefe con la lista.
 //  - volcarPlanilla: lun–sáb cada hora (8:15 a 20:15) copia PA+ a la pestaña «PA+ datos» (pedido 23-12: más de una vez al día).
+//  - avisoAgenda: 8:00 y 18:00, avisa la agenda y corre los agentes (pago, gastos, avance, informe; ver revisar.js).
 //  - limpiarFotos: cada noche borra las FOTOS de más de 2 años (nunca los PDF ni los planos; los datos se quedan).
 const { onSchedule } = require('firebase-functions/v2/scheduler');
 const { initializeApp } = require('firebase-admin/app');
@@ -11,6 +12,7 @@ const { getMessaging } = require('firebase-admin/messaging');
 initializeApp();
 const db = getFirestore();
 const TZ = 'America/Santiago';
+const { revisarAgentes } = require('./revisar.js');
 
 // Feriados de Chile: ese día no se avisa a las 9 (actualizar cada año).
 const FERIADOS = new Set(['2026-12-08','2026-12-25','2027-01-01','2027-03-26','2027-03-27','2027-05-01','2027-05-21','2027-06-21','2027-06-28','2027-07-16','2027-08-15','2027-09-17','2027-09-18','2027-09-19','2027-10-11','2027-10-31','2027-11-01','2027-12-08','2027-12-25']);
@@ -65,8 +67,13 @@ exports.avisoPedido = onSchedule({ schedule: 'every 1 minutes', timeZone: TZ, re
 });
 
 // Agenda: 18:00 avisa lo de mañana; 8:00 avisa lo de hoy (con la hora). A los Jefes siempre; a los maestros si para == 'todos'.
+// Los agentes van en este mismo horario (y no en uno propio) para no sumar otra tarea programada, que sí se cobra. Si uno falla, el otro igual corre.
 exports.avisoAgenda = onSchedule({ schedule: '0 8,18 * * *', timeZone: TZ, region: 'us-central1' }, async () => {
   const hoy = hoySantiago(), hora = Number(new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', hour12: false }).format(new Date()));
+  const r = await Promise.allSettled([avisarAgenda(hoy, hora), revisarAgentes({ db, hoy, hora, feriados: FERIADOS, enviar })]);
+  const mal = r.filter(x => x.status === 'rejected'); mal.forEach(x => console.error(x.reason)); if (mal.length) throw mal[0].reason;
+});
+async function avisarAgenda(hoy, hora){
   const manana = new Date(hoy + 'T12:00:00Z'); manana.setUTCDate(manana.getUTCDate() + 1);
   const esTarde = hora >= 12, dia = esTarde ? manana.toISOString().slice(0, 10) : hoy, campo = esTarde ? 'avisoDiaAntes' : 'avisoManana';
   const s = await db.collection('agenda').where('fecha', '==', dia).get(); const ev = s.docs.filter(d => !d.data()[campo]); if (!ev.length) return;
@@ -80,7 +87,7 @@ exports.avisoAgenda = onSchedule({ schedule: '0 8,18 * * *', timeZone: TZ, regio
     await d.ref.set({ [campo]: new Date().toISOString() }, { merge: true });
     await enviar(tk, 'PA+ · Agenda ' + (esTarde ? 'de mañana' : 'de hoy'), (a.hora ? a.hora + ' · ' : '') + a.titulo + (a.obra ? ' · ' + (nom[a.obra] || a.obra) : ''));
   }
-});
+}
 
 exports.avisoNueve = onSchedule({ schedule: '0 9 * * 1-5', timeZone: TZ, region: 'us-central1' }, async () => {
   const hoy = hoySantiago(), anio = hoy.slice(0, 4), md = hoy.slice(5);
