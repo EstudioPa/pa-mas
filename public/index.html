@@ -2605,14 +2605,16 @@ function diaPago(m, f, cfg, cod){
   }
   return { f, min: 0, e: '', s: '', cod, falta: cod === '✓' || cod === 'MD' };
 }
+// Todo lo que se llama «Piwi» es el Jefe haciendo pruebas (23-12-2026): se ve en la lista, pero no suma ni sale en el PDF o el Excel.
+const esPrueba = m => /^piwi\b/i.test(String(m.nombre || '').trim());
 function pagoSemana(lunes){
   const cfg = psCfg(), fs = Array.from({ length: 7 }, (_, i) => masDias(lunes, i));
   return maestrosAll.map(m => {
     const cods = {}; for (const a of new Set(fs.map(f => f.slice(0,4)))) { const c = codigosAnio(m, a); fs.forEach(f => { if (f.startsWith(a)) cods[f] = c[f.slice(5)] || (FERIADOS.has(f) ? 'F' : ''); }); }
     const dias = fs.map(f => { const d = diaPago(m, f, cfg, cods[f]); return Object.assign(d, { pag: minPagado(m, d, cfg) }); }), pag = dias.reduce((a, d) => a + d.pag, 0), min = dias.reduce((a, d) => a + d.min, 0), extra = dias.reduce((a, d) => a + (d.min ? Math.max(0, d.min - minHorario(d.f, cfg)) : 0), 0);
     const vh = valorHoraDe(m, cfg), vd = Number(m.valorDia) || 0;
-    return { id: m.id, nombre: m.nombre || '', baja: !!m.baja, dias, min, pag, extra, vh, vd, faltan: dias.filter(d => d.falta).length, total: Math.round((min + pag) / 60 * vh), pagado: pagosEntre(m, f => f >= fs[0] && f <= fs[6]) };
-  }).filter(r => !r.baja || r.min || r.pag || r.faltan || r.pagado).sort((a, b) => a.nombre.localeCompare(b.nombre));
+    return { id: m.id, nombre: m.nombre || '', baja: !!m.baja, prueba: esPrueba(m), dias, min, pag, extra, vh, vd, faltan: dias.filter(d => d.falta).length, total: Math.round((min + pag) / 60 * vh), pagado: pagosEntre(m, f => f >= fs[0] && f <= fs[6]) };
+  }).filter(r => !r.baja || r.min || r.pag || r.faltan || r.pagado).sort((a, b) => a.prueba - b.prueba || a.nombre.localeCompare(b.nombre));
 }
 const PS_COD = { MD: '½ día', X: 'Falta', AD: 'Adm.', V: 'Vacac.', F: 'Feriado', DE: '—', RE: '—' };
 const psCelda = d => d.min ? hTxt(d.min) : d.enObra ? 'En obra' : d.falta ? (d.e ? 'Sin salida' : 'Sin horas') : PS_COD[d.cod] || '·';
@@ -2625,11 +2627,11 @@ function renderPagoSem(){
   const filas = pagoSemana(psLunes), cfg = psCfg(), sig = JSON.stringify([psLunes, today(), filas, cfg]);
   if (sig === psSig) return; psSig = sig;
   $('psSem').textContent = psRango(psLunes); $('psSig').disabled = psLunes >= lunesDe(today());
-  const tot = filas.reduce((a, r) => a + r.total, 0), nf = filas.reduce((a, r) => a + r.faltan, 0), sinV = filas.filter(r => !r.vh);
-  $('psRes').innerHTML = `<div class="money" style="margin:0"><div><span>A pagar esta semana</span><b>${clp(tot)}</b></div><div><span>Horas trabajadas</span><b>${hTxt(filas.reduce((a, r) => a + r.min, 0))}</b></div></div>`
+  const reales = filas.filter(r => !r.prueba), tot = reales.reduce((a, r) => a + r.total, 0), nf = reales.reduce((a, r) => a + r.faltan, 0), sinV = reales.filter(r => !r.vh);
+  $('psRes').innerHTML = `<div class="money" style="margin:0"><div><span>A pagar esta semana</span><b>${clp(tot)}</b></div><div><span>Horas trabajadas</span><b>${hTxt(reales.reduce((a, r) => a + r.min, 0))}</b></div></div>`
     + (nf ? `<div class="aviso" style="margin:0"><span><b>${nf === 1 ? 'Falta completar 1 día' : 'Faltan completar ' + nf + ' días'}</b> sin hora de entrada o de salida. Todavía no están sumados.</span><button type="button" data-pscomp="*">Completar todos con el horario normal</button></div>` : '')
     + (sinV.length ? `<div class="aviso" style="margin:0"><span><b>Sin valor hora:</b> ${esc(sinV.map(r => r.nombre).join(', '))}. Agrega el valor día o el valor hora en su ficha.</span></div>` : '')
-    + filas.map(r => `<div class="mae"><div><div class="n">${esc(r.nombre)}</div><div class="s"><span>${hTxt(r.min)} h${r.extra ? ' (' + hTxt(r.extra) + ' extra)' : ''}${r.pag ? ' + ' + hTxt(r.pag) + ' h de feriado o vacaciones' : ''}</span><span>${psValor(r)}</span>${r.pagado ? `<span class="chip">Pagos registrados: ${clp(r.pagado)}</span>` : ''}</div></div><b style="font-size:20px">${clp(r.total)}</b>
+    + filas.map(r => `<div class="mae"><div><div class="n">${esc(r.nombre)}${r.prueba ? ' <span class="chip">Prueba, no suma</span>' : ''}</div><div class="s"><span>${hTxt(r.min)} h${r.extra ? ' (' + hTxt(r.extra) + ' extra)' : ''}${r.pag ? ' + ' + hTxt(r.pag) + ' h de feriado o vacaciones' : ''}</span><span>${psValor(r)}</span>${r.pagado ? `<span class="chip">Pagos registrados: ${clp(r.pagado)}</span>` : ''}</div></div><b style="font-size:20px">${clp(r.total)}</b>
 <div class="psd">${r.dias.map((d, i) => `<button type="button" class="${d.falta ? 'fal' : ''}${d.cor ? ' cor' : ''}" data-psd="${esc(r.id)}|${d.f}" ${d.f > today() ? 'disabled' : ''} aria-label="${esc(r.nombre + ', ' + DSEM[(i + 1) % 7] + ' ' + Number(d.f.slice(8)) + ': ' + psCelda(d))}">${DSEM[(i + 1) % 7]}<br>${Number(d.f.slice(8))}<b${/^[A-Z]/.test(psCelda(d)) ? ' class="tx"' : ''}>${psCelda(d)}</b>${d.pag ? '+' + hTxt(d.pag) : d.prev ? 'previsto' : ''}</button>`).join('')}</div>
 ${r.faltan ? `<button type="button" class="btn alt sm" data-pscomp="${esc(r.id)}">Completar ${r.faltan === 1 ? '1 día' : r.faltan + ' días'}: horario normal</button>` : ''}</div>`).join('');
   if (!$('psCfgF').contains(document.activeElement)) $('psCfgF').innerHTML = `<div class="two"><div class="f"><label for="pcCI">Colación desde</label><input id="pcCI" type="time" value="${esc(cfg.colIni)}"></div><div class="f"><label for="pcCF">Colación hasta</label><input id="pcCF" type="time" value="${esc(cfg.colFin)}"></div></div><div class="two"><div class="f"><label for="pcE">Hora de entrada</label><input id="pcE" type="time" value="${esc(cfg.entra)}"></div>${[1,2,3,4,5].map(w => `<div class="f"><label for="pcS${w}">Salida ${['lunes','martes','miércoles','jueves','viernes'][w - 1]}</label><input id="pcS${w}" type="time" value="${esc(cfg.sale[w])}"></div>`).join('')}</div><label style="display:flex;gap:10px;align-items:center;min-height:40px"><input id="pcPD" type="checkbox" ${cfg.porDia ? 'checked' : ''} style="width:22px;height:22px;min-height:auto"> Sacar el valor hora desde el valor día (valor día × 5 ÷ ${String(Math.round(semHorario(cfg) / 6) / 10).replace('.', ',')} horas de la semana)</label><p class="pct" style="margin:0">Si lo desmarcas, se usa el valor hora de la ficha de cada maestro. Las horas extra se pagan al mismo valor. El horario sirve para mostrar cuáles son extra y para completar días sin marca.</p><div class="acts"><button type="button" class="btn sm" id="pcG">Guardar horario</button></div>`;
@@ -2652,7 +2654,7 @@ $('psRes').onclick = async e => {
     $('hrE').value = d.e || cfg.entra; $('hrS').value = d.s || (d.enObra ? '' : cfg.sale[w] || ''); $('hrDel').classList.toggle('hide', !d.cor); $('hrSt').textContent = ''; hrCalc(); $('dlgHr').showModal();
   }
   if (c && db) {
-    c.disabled = true; const rs = pagoSemana(psLunes).filter(x => c.dataset.pscomp === '*' || x.id === c.dataset.pscomp); let saltados = 0;
+    c.disabled = true; const rs = pagoSemana(psLunes).filter(x => c.dataset.pscomp === '*' ? !x.prueba : x.id === c.dataset.pscomp); let saltados = 0;
     try { for (const r of rs) for (const d of r.dias.filter(x => x.falta)) { const s = cfg.sale[new Date(d.f + 'T12:00').getDay()], en = d.e || cfg.entra; if (!s || d.cod === 'MD' || aMin(s) <= aMin(en)) { saltados++; continue; } await guardarHoras(r.id, d.f, en, s); }
       toast(saltados ? 'Los medios días y fines de semana hay que completarlos a mano: toca el día.' : 'Días completados con el horario normal.'); }
     catch (err) { toast('No se pudo guardar. Revisa tu internet.'); console.warn(err); } finally { c.disabled = false; }
@@ -2667,7 +2669,7 @@ $('frmHr').onsubmit = async e => {
   try { await guardarHoras(psEdit.mid, psEdit.f, $('hrE').value, $('hrS').value); $('dlgHr').close(); } catch (err) { $('hrSt').textContent = 'No se pudo guardar. Revisa tu internet.'; console.warn(err); }
 };
 async function pdfPagoSem(lunes){
-  const J = await cargarJsPDF(), doc = new J({ unit: 'mm', format: 'letter', orientation: 'landscape' }), W = 279.4, M = 10, filas = pagoSemana(lunes).filter(r => r.min || r.pag || r.faltan || r.pagado), cfg = psCfg();
+  const J = await cargarJsPDF(), doc = new J({ unit: 'mm', format: 'letter', orientation: 'landscape' }), W = 279.4, M = 10, filas = pagoSemana(lunes).filter(r => !r.prueba).filter(r => r.min || r.pag || r.faltan || r.pagado), cfg = psCfg();
   const tx = (s, x, y, size, bold, al, col) => { doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setFontSize(size); doc.setTextColor(...(col || [25, 25, 25])); doc.text(String(s), x, y, al ? { align: al } : undefined); };
   let y = 12; try { const r = await fetch('/logo-negro.jpg'); if (r.ok) doc.addImage(new Uint8Array(await r.arrayBuffer()), 'JPEG', M, y - 4, 50, 8); } catch (_) {}
   tx('Emitido el ' + fdate(today()), W - M, y, 8, false, 'right', [90, 90, 90]); y += 8; doc.setDrawColor(30); doc.setLineWidth(.4); doc.line(M, y, W - M, y);
@@ -2695,7 +2697,7 @@ $('psPdf').onclick = async e => { const b = e.currentTarget; if (!downloads) { t
 $('psXls').onclick = async () => {
   if (!downloads) { toast('La descarga no está disponible aquí.'); return; }
   try {
-    const X = await cargarXlsx(), f = pagoSemana(psLunes), wb = X.utils.book_new(), h = min => Math.round(min / 60 * 100) / 100;
+    const X = await cargarXlsx(), f = pagoSemana(psLunes).filter(r => !r.prueba), wb = X.utils.book_new(), h = min => Math.round(min / 60 * 100) / 100;
     const ws = X.utils.aoa_to_sheet([['Pago semanal · ' + psRango(psLunes)], [], ['Maestro', ...f.length ? f[0].dias.map((d, i) => DSEM[(i + 1) % 7] + ' ' + Number(d.f.slice(8))) : [], 'Horas trabajadas', 'Horas de feriado y vacaciones', 'Extra', 'Valor hora', 'Valor día', 'A pagar', 'Días por completar', 'Pagos registrados'], ...f.map(r => [r.nombre, ...r.dias.map(d => d.min ? h(d.min) : psCelda(d) === '·' ? '' : psCelda(d)), h(r.min), h(r.pag), h(r.extra), Math.round(r.vh), r.vd, r.total, r.faltan, r.pagado])]); ws['!cols'] = [{ wch: 24 }];
     const det = X.utils.aoa_to_sheet([['Fecha', 'Maestro', 'Entrada', 'Salida', 'Horas sin colación', 'Origen'], ...f.flatMap(r => r.dias.filter(d => d.e).map(d => [d.f, r.nombre, d.e, d.s, h(d.min), d.cor ? 'Corregido por el Jefe' : d.prev ? 'Sigue en obra (salida prevista)' : d.auto ? 'Presente marcado por el Jefe (horario normal)' : 'Marcado por el maestro']))]); det['!cols'] = [{ wch: 12 }, { wch: 24 }];
     X.utils.book_append_sheet(wb, ws, 'Pago semanal'); X.utils.book_append_sheet(wb, det, 'Detalle');
