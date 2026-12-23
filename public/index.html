@@ -630,6 +630,12 @@ Subir factura
 <div id="cjList"></div>
 </div>
 </dialog>
+<dialog id="dlgAnios" aria-label="Años anteriores">
+<div class="dlg">
+<div class="top" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><h3 style="flex:1">Años anteriores</h3><select id="anSel" aria-label="Año"></select><button type="button" id="anCerrar" class="btn sm alt">Cerrar</button></div>
+<div id="anRes"></div>
+</div>
+</dialog>
 <dialog id="dlgCajaM">
 <form class="dlg" id="frmCaja" method="dialog">
 <h3 id="cmTit">Movimiento</h3>
@@ -1646,7 +1652,7 @@ function filasOf(){
   return { base, v: base.filter(l => ofTipo == null || (l.t || '') === ofTipo).sort((a,b) => String(b.f).localeCompare(String(a.f))) };
 }
 function renderOf(){
-  const anios = [...new Set(ofLineas().map(l => String(l.f).slice(0,4)).filter(Boolean))].sort().reverse(), oa = anios.map(a => `<option>${a}</option>`).join('') + '<option value="">Todos los años</option>';
+  const anios = [...new Set([today().slice(0,4)].concat(ofLineas().map(l => String(l.f).slice(0,4)).filter(Boolean)))].sort().reverse(), oa = anios.map(a => `<option>${a}</option>`).join('') + '<option value="">Todos los años</option>';
   if ($('ofAnio').dataset.o !== oa) { const v = $('ofAnio').value; $('ofAnio').innerHTML = oa; $('ofAnio').dataset.o = oa; $('ofAnio').value = v && anios.includes(v) ? v : (anios[0] || ''); }
   const { base, v } = filasOf(), suma = a => a.reduce((t,l) => t + (Number(l.m)||0), 0);
   const tipos = [...OFT, ''].filter(t => base.some(l => (l.t || '') === t));
@@ -2079,7 +2085,7 @@ function renderHome(){
   const anioHoy = String(new Date().getFullYear()), ofL = esSocio ? ofLineas() : [], ofAn = ofL.filter(l => String(l.f).startsWith(anioHoy)), ofTotA = ofAn.reduce((a,l) => a + (Number(l.m)||0), 0);
   renderHomeAsis();
   if (esSocio) { const hoyF = today(), actM = maestrosAll.filter(m => !m.baja), fueH = actM.filter(m => { const x = asisEstado(m, hoyF); return x && (x.k === 'ok' || x.k === 'md'); }).length;
-    setHTML($('hNav'), [['obras', 'Obras', ks.length + (ks.length === 1 ? ' en marcha' : ' en marcha')], ['maestros', 'Maestros', actM.length ? fueH + ' de ' + actM.length + ' fueron hoy' : 'Agregar maestros'], ['factura', 'Subir factura', 'Foto o archivo'], ['oficina', 'Gastos de oficina', 'Sueldos, contador, oficina'], ['agenda', 'Agenda', agProxTxt()], ['comunicados', 'Comunicados', 'Aviso a los maestros'], ['caja', 'Finanzas', 'Caja del estudio: nuestra, obras, invertida'], ['contador', 'Contador', 'Reporte del mes y documentos'], ['terminadas', 'Obras terminadas', termK.length + ' en el historial'], ].filter(x => (x[0] !== 'terminadas' || termK.length)).map(([k, t, sub], i) => `<button type="button" class="hnv" style="--i:${i}" data-hn="${k}"><b>${esc(t)}</b><span>${esc(sub)}</span></button>`).join('')); }
+    setHTML($('hNav'), [['obras', 'Obras', ks.length + (ks.length === 1 ? ' en marcha' : ' en marcha')], ['maestros', 'Maestros', actM.length ? fueH + ' de ' + actM.length + ' fueron hoy' : 'Agregar maestros'], ['factura', 'Subir factura', 'Foto o archivo'], ['oficina', 'Gastos de oficina', 'Sueldos, contador, oficina'], ['agenda', 'Agenda', agProxTxt()], ['comunicados', 'Comunicados', 'Aviso a los maestros'], ['caja', 'Finanzas', 'Caja del estudio: nuestra, obras, invertida'], ['contador', 'Contador', 'Reporte del mes y documentos'], ['anios', 'Años anteriores', aniosAnteriores().join(', ') + ' · solo para ver'], ['terminadas', 'Obras terminadas', termK.length + ' en el historial'], ].filter(x => (x[0] !== 'terminadas' || termK.length) && (x[0] !== 'anios' || (anioPortada() && aniosAnteriores().length))).map(([k, t, sub], i) => `<button type="button" class="hnv" style="--i:${i}" data-hn="${k}"><b>${esc(t)}</b><span>${esc(sub)}</span></button>`).join('')); }
   else if ($('hNav').innerHTML) $('hNav').innerHTML = '';
   const avA = esSocio ? avisosAvance() : [], sinF = esSocio ? sinFirmar9() : [];
   setHTML($('hAvisos'), (esSocio ? solHomeHtml() + agHtml(false) + pedHoyHtml() : '') + (esSocio && (avisosPendientes() || avisoRes) ? '<div class="aviso" style="margin:0 0 12px"><span>🔔 ' + (avisoRes ? esc(avisoRes) : 'Activa los avisos en este teléfono para saber de pedidos de material y quién no ha marcado a las 9.') + '</span>' + (avisosPendientes() ? '<button data-avact="1">Activar avisos</button>' : '') + '</div>' : '') + (sinF.length ? `<div class="aviso" style="margin:0 0 12px;background:#fbe3dc;border-color:#e08a7a"><span>⏰ <b>Son más de las 9 y ${sinF.length === 1 ? 'no ha marcado' : 'no han marcado'}:</b> ${sinF.map(m => esc(m.nombre)).join(', ')}.</span><button data-avsin="1">Ver asistencia</button></div>` : '') + avA.map(x => `<div class="aviso" style="margin:0 0 12px"><span><b>${esc(x.nom)}:</b> ${x.nunca ? 'todavía no subes un estado de avance' : 'hace ' + x.dias + ' días que no subes un estado de avance'}. Toca para subirlo.</span><button data-avinf="${esc(x.k)}">Subir avance</button></div>`).join(''));
@@ -2094,9 +2100,11 @@ function renderHome(){
   if (esSocio) {
     // Totales de las obras en marcha (lo mismo que suman las tarjetas de abajo). «Nos deben» ya está restado en lo que queda: no se suma ni se resta otra vez.
     const gasT = datos.reduce((a,d) => a + d.gas, 0), abT = datos.reduce((a,d) => a + d.ab, 0);
-    st.push([gasT, 'gastado en obras en marcha (con honorarios)', v => mm(v)]);
-    st.push([abT, 'abonado por los clientes', v => mm(v)]);
-    st.push([abT - gasT, 'nos queda de las obras (abonado − gastado)', v => (v < 0 ? '−' : '') + mm(Math.abs(v))]);
+    // Desde el corte: gastado y abonado solo del año en curso. Lo que nos queda y nos deben sigue acumulado, porque es plata de obras que cruzan de año.
+    const anP = anioPortada(), rA = anP ? resumenAnio(anP) : null;
+    st.push(rA ? [rA.gas, 'gastado en las obras en ' + anP + ' (con honorarios)', v => mm(v)] : [gasT, 'gastado en obras en marcha (con honorarios)', v => mm(v)]);
+    st.push(rA ? [rA.ab, 'abonado por los clientes en ' + anP, v => mm(v)] : [abT, 'abonado por los clientes', v => mm(v)]);
+    st.push([abT - gasT, anP ? 'nos queda de las obras en marcha (desde que partieron)' : 'nos queda de las obras (abonado − gastado)', v => (v < 0 ? '−' : '') + mm(Math.abs(v))]);
     st.push([-nosDeben, 'nos deben (ya restado arriba)', v => (v < 0 ? '−' : '') + mm(Math.abs(v))]);
     const gM = gastosAll.filter(g => enMarcha.has(g.obra||OBRA) && String(g.fecha).startsWith(mesHoy)).reduce((a,g) => a + (Number(g.monto)||0), 0) + (honMesOn ? honM : 0), aM = ingresosAll.filter(x => enMarcha.has(x.obra) && String(x.fecha).startsWith(mesHoy)).reduce((a,x) => a + (Number(x.monto)||0), 0);
     st.push([gM, honMesOn ? 'gastado este mes, con honorarios' : 'gastado este mes', v => mm(v)]); st.push([aM, 'abonado este mes', v => mm(v)]); }
@@ -2116,9 +2124,11 @@ ${rol !== 'cliente' && d.ped ? `<div class="hl"><span>${d.ped} ${d.ped === 1 ? '
   requestAnimationFrame(() => requestAnimationFrame(() => { $('hGrid').querySelectorAll('[data-p]').forEach((r,i) => setTimeout(() => r.style.setProperty('--p', r.dataset.p), 700 + i * 100)); $('hGrid').querySelectorAll('[data-w]').forEach((b,i) => setTimeout(() => { b.style.width = b.dataset.w + '%'; }, 800 + i * 100)); }));
 }
 $('hFac').onclick = () => openDlg(null);
+$('anCerrar').onclick = () => $('dlgAnios').close(); $('anSel').onchange = renderAnios;
+$('anRes').onclick = e => { const b = e.target.closest('[data-anobra]'); if (!b) return; $('dlgAnios').close(); const g = document.querySelector('#home [data-home="' + CSS.escape(b.dataset.anobra) + '"]'); if (g) g.click(); };
 $('cjCerrar').onclick = () => $('dlgCaja').close();
 $('cjAnio').onchange = renderCaja;
-$('dlgCaja').addEventListener('click', async e => { if (!e.target.closest('#cjBancoG')) return; const raw = String($('cjBanco').value), v = (/^\s*-/.test(raw) ? -1 : 1) * (Number(raw.replace(/[^0-9,]/g, '').replace(',', '.')) || 0); if (!v) { $('cjBanco').focus(); return; } try { await db.doc('config/banco').set({ monto: v, fecha: new Date().toISOString() }); } catch (err) { $('msg').textContent = 'No se pudo guardar el saldo: ' + err.message; } });
+$('dlgCaja').addEventListener('click', async e => { if (e.target.closest('#ctG')) { guardarCorte(); return; } if (!e.target.closest('#cjBancoG')) return; const raw = String($('cjBanco').value), v = (/^\s*[-−]/.test(raw) ? -1 : 1) * (Number(raw.replace(/[^0-9,]/g, '').replace(',', '.')) || 0); if (!v && !/\d/.test(raw)) { $('cjBanco').focus(); return; } try { await db.doc('config/banco').set({ monto: v, fecha: new Date().toISOString(), dia: today() }); } catch (err) { $('msg').textContent = 'No se pudo guardar el saldo: ' + err.message; } });
 $('dlgCaja').addEventListener('click', e => { const n = e.target.closest('[data-cjn]'); if (n) { abrirCajaM(null, n.dataset.cjn); return; } const ed = e.target.closest('[data-cje]'); if (ed) abrirCajaM(cajaAll.find(c => c.id === ed.dataset.cje)); });
 $('cmCancel').onclick = () => $('dlgCajaM').close();
 $('cmDel').onclick = async () => { if (!cajaEdit) return; try { await db.doc('caja/' + cajaEdit.id).delete(); $('dlgCajaM').close(); } catch (e) { $('cmSt').textContent = 'No se pudo borrar: ' + e.message; } };
@@ -2130,6 +2140,7 @@ $('hNav').onclick = e => { const b = e.target.closest('[data-hn]'); if (!b) retu
   if (k === 'comunicados') { abrirCom(); return; }
   if (k === 'agenda') { abrirAg(); return; }
   if (k === 'caja') { abrirCaja(); return; }
+  if (k === 'anios') { abrirAnios(); return; }
   if (k === 'importar') { if (window.PA && PA.abrirImportar) PA.abrirImportar(); return; }
   if (k === 'factura') { openDlg(null); return; }
   if (k === 'oficina') { abrirOf(); return; }
@@ -2151,7 +2162,45 @@ function honMesAuto(k, mes){ { const o = obras[k] || {}; if (!Number(o.contratoT
 
 
 // ---------- Caja del estudio (caja/{id} = {fecha, tipo arquitectura|otro|inversion|retiro, detalle, monto, nota}) ----------
-let cajaAll = [], cajaEdit = null, bancoDoc = null;
+let cajaAll = [], cajaEdit = null, bancoDoc = null, corteDoc = null;
+// Corte de partida (pedido 23-12): desde el 1-ene-2027 la portada suma solo el año en curso y la caja parte del saldo real del banco
+// (config/corte = {fecha, saldo, pendiente}). No se borra nada: los años anteriores se ven en «Años anteriores» y cada obra conserva su acumulado.
+const CORTE = '2027-01-01';
+const anioPortada = () => today() >= CORTE ? today().slice(0,4) : '';
+const montoDe = t => { const x = String(t || ''), n = Number(x.replace(/[^0-9,]/g, '').replace(',', '.')); return !/\d/.test(x) || isNaN(n) ? null : (/^\s*[-−]/.test(x) ? -1 : 1) * n; };
+const clpS = v => (v < 0 ? '−' : '') + clp(Math.abs(v));
+const sumaM = a => a.reduce((x,g) => x + (Number(g.monto)||0), 0);
+function resumenAnio(an){ const en = f => String(f).startsWith(an), n = nombres(), meses = Array.from({ length: 12 }, (_, i) => an + '-' + String(i + 1).padStart(2, '0'));
+  const filas = Object.keys(n).map(k => { const g = gastosAll.filter(x => (x.obra||OBRA) === k && en(x.fecha)), mo = sumaM(g.filter(x => x.categoria === 'J')); return { k, nom: n[k], mat: sumaM(g) - mo, mo, hon: meses.reduce((a,m) => a + honMes(k, m), 0), ab: sumaM(ingresosAll.filter(x => x.obra === k && en(x.fecha))) }; }).filter(x => x.mat || x.mo || x.hon || x.ab);
+  const t = c => filas.reduce((a,x) => a + x[c], 0);
+  return { filas, mat: t('mat'), mo: t('mo'), hon: t('hon'), gas: t('mat') + t('mo') + t('hon'), ab: t('ab'), ofi: ofLineas().filter(l => en(l.f)).reduce((a,l) => a + (Number(l.m)||0), 0) }; }
+function aniosAnteriores(){ const tope = today().slice(0,4); return [...new Set(gastosAll.concat(ingresosAll).map(x => String(x.fecha).slice(0,4)).concat(ofLineas().map(l => String(l.f).slice(0,4))))].filter(a => /^\d{4}$/.test(a) && a < tope).sort().reverse(); }
+function abrirAnios(){ const as = aniosAnteriores(), cur = $('anSel').value; $('anSel').innerHTML = as.map(a => `<option ${a === cur ? 'selected' : ''}>${a}</option>`).join(''); $('dlgAnios').showModal(); renderAnios(); }
+function renderAnios(){ const an = $('anSel').value; if (!an) { $('anRes').innerHTML = '<p class="pct">No hay registros de años anteriores.</p>'; return; }
+  const r = resumenAnio(an), f = (t, v) => `<div style="display:flex;justify-content:space-between;gap:8px;padding:3px 0"><span>${esc(t)}</span><b style="white-space:nowrap">${clpS(v)}</b></div>`;
+  $('anRes').innerHTML = `<p class="pct" style="margin:0 0 10px">Solo para consultar. Estos montos no suman en la portada.</p><div style="border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px"><b>Total ${esc(an)}</b>${f('Abonado por los clientes', r.ab)}${f('Materiales y otros', r.mat)}${f('Pagos a maestros', r.mo)}${f('Honorarios', r.hon)}${f('Gastos de oficina', r.ofi)}</div>`
+    + r.filas.sort((a,b) => (b.mat + b.mo) - (a.mat + a.mo)).map(x => `<button type="button" data-anobra="${esc(x.k)}" style="display:block;width:100%;text-align:left;font:inherit;background:none;color:inherit;border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:8px;cursor:pointer"><b>${esc(x.nom)}</b>${f('Abonado', x.ab)}${f('Materiales y otros', x.mat)}${f('Pagos a maestros', x.mo)}${x.hon ? f('Honorarios', x.hon) : ''}<span class="pct">Entrar a la obra</span></button>`).join(''); }
+// Cuadratura desde el corte: saldo inicial del banco + todo lo anotado desde esa fecha (todas las obras, también las terminadas) hasta el día indicado.
+function cuadraCorte(hasta){ const c = corteDoc, en = f => String(f) >= c.fecha && String(f) <= hasta, g = gastosAll.filter(x => en(x.fecha)), cj = t => sumaM(cajaAll.filter(x => t.includes(x.tipo) && en(x.fecha)));
+  const r = { ini: Number(c.saldo) || 0, pen: Number(c.pendiente) || 0, ab: sumaM(ingresosAll.filter(x => en(x.fecha))), mat: sumaM(g.filter(x => x.categoria !== 'J')), mo: sumaM(g.filter(x => x.categoria === 'J')), ing: cj(['arquitectura', 'otro']), ofi: ofLineas().filter(l => en(l.f)).reduce((a,l) => a + (Number(l.m)||0), 0), ret: cj(['inversion', 'retiro']) };
+  r.esp = r.ini - r.pen + r.ab + r.ing - r.mat - r.mo - r.ofi - r.ret; return r; }
+const diaLocal = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); };
+const corteActivo = () => !!corteDoc && today() >= corteDoc.fecha;
+function corteForm(){ const c = corteDoc, f = (c && c.fecha) || CORTE;
+  return `<details id="cjCorte" ${c ? '' : 'open'} style="border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px"><summary style="cursor:pointer"><b>${c ? 'Punto de partida guardado: ' + clpS(Number(c.saldo) || 0) + ' al ' + esc(fdia(c.fecha)) : 'Punto de partida del 1 de enero'}</b></summary><p class="pct" style="margin:6px 0 8px">Escribe la suma de las cuentas del banco al cierre del día anterior. Desde esa fecha la caja se calcula sobre ese saldo; lo de antes queda guardado, pero no suma.</p>
+<div class="two"><div class="f"><label for="ctFecha">Parte el</label><input id="ctFecha" type="date" value="${esc(f)}"></div><div class="f"><label for="ctSaldo">Saldo real del banco ($)</label><input id="ctSaldo" inputmode="numeric" placeholder="Ej: 25.000.000" value="${c ? clpS(Number(c.saldo) || 0).replace('$', '') : ''}"></div></div>
+<div class="f"><label for="ctPen">Pagos anotados antes de esa fecha que el banco aún no descuenta ($, opcional)</label><input id="ctPen" inputmode="numeric" placeholder="0" value="${c && Number(c.pendiente) ? Number(c.pendiente).toLocaleString('es-CL') : ''}"></div>
+<button type="button" class="btn sm" id="ctG">${c ? 'Cambiar punto de partida' : 'Guardar punto de partida'}</button><p class="pct" id="ctSt" role="status" style="margin:6px 0 0"></p></details>`; }
+async function guardarCorte(){ const fecha = $('ctFecha').value, saldo = montoDe($('ctSaldo').value), pendiente = montoDe($('ctPen').value) || 0;
+  if (!fecha || saldo == null) { $('ctSt').textContent = 'Falta la fecha o el saldo del banco.'; return; }
+  const d = { fecha, saldo, pendiente, guardado: new Date().toISOString() }; if (corteDoc) d.anterior = { fecha: corteDoc.fecha, saldo: corteDoc.saldo, pendiente: corteDoc.pendiente || 0, guardado: corteDoc.guardado || '' };
+  try { await db.doc('config/corte').set(d); $('msg').textContent = 'Punto de partida guardado.'; } catch (e) { $('ctSt').textContent = 'No se pudo guardar: ' + e.message; } }
+function cuadraHTML(){ const hoy = today(), r = cuadraCorte(hoy), f = (t, v, s) => `<div style="display:flex;justify-content:space-between;gap:8px;padding:3px 0"><span>${esc(t)}</span><b style="white-space:nowrap${s === '−' && v ? ';color:#b91c1c' : ''}">${s && v ? s + clp(v) : clpS(v)}</b></div>`;
+  const dia = bancoDoc ? bancoDoc.dia || diaLocal(bancoDoc.fecha) : '', hay = !!dia && dia >= corteDoc.fecha, bk = hay ? Number(bancoDoc.monto) || 0 : 0, espD = hay ? cuadraCorte(dia).esp : 0, dif = bk - espD;
+  return `<div style="border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap"><b>Cuadrar con el banco</b><b style="font-size:22px;${r.esp < 0 ? 'color:#b91c1c' : ''}">${clpS(r.esp)}</b></div><p class="pct" style="margin:2px 0 8px">Lo que debería haber hoy en el banco: el saldo de partida más todo lo anotado desde el ${esc(fdia(corteDoc.fecha))}.</p>
+${f('Saldo de partida', r.ini)}${r.pen ? f('Pagos anteriores por descontar', r.pen, '−') : ''}${f('Abonos de clientes', r.ab)}${f('Ingresos del estudio', r.ing)}${f('Facturas y materiales de las obras', r.mat, '−')}${f('Pagos a maestros', r.mo, '−')}${f('Gastos de oficina', r.ofi, '−')}${f('Invertido y retiros', r.ret, '−')}
+<div class="two" style="margin-top:8px;align-items:end"><div class="f"><label for="cjBanco">Saldo real en el banco hoy ($)</label><input id="cjBanco" inputmode="numeric" placeholder="Ej: 25.000.000" value="${hay ? clpS(bk).replace('$', '') : ''}"></div><button type="button" class="btn sm" id="cjBancoG">Guardar saldo</button></div>
+${hay ? `<div style="display:flex;justify-content:space-between;gap:8px;margin-top:8px"><span>Diferencia al ${esc(fdia(dia))} (banco − debería haber)</span><b style="white-space:nowrap;color:${dif < -1000 ? '#b91c1c' : '#15803d'}">${clpS(dif)}</b></div><p class="pct" style="margin:4px 0 0">${dif < -1000 ? 'Hay menos plata en el banco de lo que debería: revisa si falta anotar algún gasto o hay una fuga.' : dif > 1000 ? 'Hay más plata en el banco de lo que debería: puede faltar anotar algún ingreso o haber pagos que el banco aún no descuenta.' : 'Cuadra.'}</p>` : ''}</div>`; }
 const CJT = { arquitectura: 'Arquitectura', otro: 'Otro ingreso', inversion: 'Invertido', retiro: 'Retiro de socios' };
 function abrirCaja(){ const anios = [...new Set([String(new Date().getFullYear())].concat(cajaAll.map(c => String(c.fecha).slice(0,4)), ofLineas().map(l => String(l.f).slice(0,4)), ingresosAll.map(x => String(x.fecha).slice(0,4))))].filter(a => /^\d{4}$/.test(a)).sort().reverse();
   const sel = $('cjAnio'), cur = sel.value || anios[0]; sel.innerHTML = anios.map(a => `<option ${a === cur ? 'selected' : ''}>${a}</option>`).join('') + `<option value="" ${cur === '' ? 'selected' : ''}>Todos los años</option>`;
@@ -2173,10 +2222,10 @@ function renderCaja(){ if (!$('dlgCaja').open) return;
   $('cjRes').innerHTML = caja('Plata nuestra' + (an ? ' ' + an : ''), nuestra, fila('Honorarios de obras en marcha', hon) + fila('Proyectos de arquitectura', arq) + (otro ? fila('Otros ingresos', otro) : '') + fila('Gastos de oficina', ofi, '−') + fila('Plata invertida', inv, '−') + (ret ? fila('Retiros de socios', ret, '−') : ''), 'Lo que es del estudio: honorarios + ingresos, menos oficina, inversiones y retiros.')
     + caja('Plata de las obras', obraTot, filasO.map(([t, v]) => fila(t, v, v < 0 ? '−' : '')).join(''), 'Lo abonado por cada cliente que todavía no se gasta en su obra (ya descontados los honorarios). Es del cliente.')
     + caja('Plata invertida (total)', invTot, '', 'Todo lo que han anotado como invertido, de todos los años.')
-    + (() => { const enObras = act.reduce((a,k) => a + ingresosAll.filter(x => x.obra === k).reduce((b,x) => b + (Number(x.monto)||0), 0) - gastosAll.filter(g => (g.obra||OBRA) === k).reduce((b,g) => b + (Number(g.monto)||0), 0), 0), esp = enObras + arq + otro - ofi - inv - ret, bk = bancoDoc && Number(bancoDoc.monto), dif = bk ? bk - esp : 0;
+    + corteForm() + (corteActivo() ? cuadraHTML() : (() => { const enObras = act.reduce((a,k) => a + ingresosAll.filter(x => x.obra === k).reduce((b,x) => b + (Number(x.monto)||0), 0) - gastosAll.filter(g => (g.obra||OBRA) === k).reduce((b,g) => b + (Number(g.monto)||0), 0), 0), esp = enObras + arq + otro - ofi - inv - ret, bk = bancoDoc && Number(bancoDoc.monto), dif = bk ? bk - esp : 0;
       return caja('Cuadrar con el banco', esp, fila('Caja de las obras en marcha (abonado − gastado)', enObras, enObras < 0 ? '−' : '') + fila('Ingresos del estudio' + (an ? ' ' + an : ''), arq + otro) + fila('Gastos de oficina' + (an ? ' ' + an : ''), ofi, '−') + fila('Invertido y retiros' + (an ? ' ' + an : ''), inv + ret, '−')
         + `<div class="two" style="margin-top:8px;align-items:end"><div class="f"><label for="cjBanco">Saldo real en el banco ($)</label><input id="cjBanco" inputmode="numeric" placeholder="Ej: 25.000.000" value="${bk ? Number(bk).toLocaleString('es-CL') : ''}"></div><button type="button" class="btn sm" id="cjBancoG">Guardar saldo</button></div>`
-        + (bk ? `<div class="hl" style="display:flex;justify-content:space-between;margin-top:8px"><span>Diferencia (banco − debería haber)${bancoDoc.fecha ? ' · saldo del ' + esc(String(bancoDoc.fecha).slice(0,10).split('-').reverse().join('-')) : ''}</span><b style="${dif < -1000 ? 'color:#b91c1c' : 'color:#15803d'}">${dif < 0 ? '−' : ''}${mm(Math.abs(dif))}</b></div><p class="pct" style="margin:4px 0 0">${dif < -1000 ? 'Hay menos plata en el banco de lo que debería: revisa si falta anotar algún gasto o hay una fuga.' : dif > 1000 ? 'Hay más plata en el banco de lo que debería: puede faltar anotar algún ingreso.' : 'Cuadra.'}</p>` : ''), 'Lo que debería haber en la cuenta según lo anotado. Escribe el saldo del banco para comparar.'); })();
+        + (bk ? `<div class="hl" style="display:flex;justify-content:space-between;margin-top:8px"><span>Diferencia (banco − debería haber)${bancoDoc.fecha ? ' · saldo del ' + esc(String(bancoDoc.fecha).slice(0,10).split('-').reverse().join('-')) : ''}</span><b style="${dif < -1000 ? 'color:#b91c1c' : 'color:#15803d'}">${dif < 0 ? '−' : ''}${mm(Math.abs(dif))}</b></div><p class="pct" style="margin:4px 0 0">${dif < -1000 ? 'Hay menos plata en el banco de lo que debería: revisa si falta anotar algún gasto o hay una fuga.' : dif > 1000 ? 'Hay más plata en el banco de lo que debería: puede faltar anotar algún ingreso.' : 'Cuadra.'}</p>` : ''), 'Lo que debería haber en la cuenta según lo anotado. Escribe el saldo del banco para comparar.'); })());
   const lista = cajaAll.filter(c => enA(c.fecha)).sort((a,b) => String(b.fecha).localeCompare(String(a.fecha)));
   $('cjList').innerHTML = lista.length ? '<h4 style="margin:6px 0">Movimientos</h4>' + lista.map(c => `<button type="button" class="htr" data-cje="${esc(c.id)}" style="display:flex;justify-content:space-between;gap:8px;width:100%;text-align:left;padding:8px 0;border:0;border-bottom:1px solid var(--line);background:none;color:inherit"><span>${esc(String(c.fecha).split('-').reverse().join('-'))} · <b>${esc(CJT[c.tipo] || c.tipo)}</b> · ${esc(c.detalle || '')}</span><b style="${(c.tipo === 'inversion' || c.tipo === 'retiro') ? 'color:#b91c1c' : ''}">${(c.tipo === 'inversion' || c.tipo === 'retiro') ? '−' : ''}${mm(c.monto)}</b></button>`).join('') : '<p class="pct">Todavía no hay movimientos anotados este año.</p>';
 }
@@ -3328,6 +3377,7 @@ render();
   db.collection('ingresos').onSnapshot(s => { ingresosDocs = s.docs.map(d => Object.assign({ id: d.id }, d.data())); ingresosAll = ingresosDocs.concat(histI); homeSig = ''; render(); }, () => {});
   db.collection('estadosPago').onSnapshot(s => { epDocs = {}; s.docs.forEach(d => { epDocs[d.id] = d.data(); }); try { if (document.getElementById('vRep') && !$('vRep').classList.contains('hide')) renderRep(); } catch(_) {} }, () => {});
   db.doc('config/banco').onSnapshot(d => { bancoDoc = d.exists ? d.data() : null; renderCaja(); }, () => {});
+  db.doc('config/corte').onSnapshot(d => { corteDoc = d.exists ? d.data() : null; renderCaja(); }, () => {});
   db.collection('caja').onSnapshot(s => { cajaAll = s.docs.map(d => Object.assign({ id: d.id }, d.data())); renderCaja(); }, () => {});
   db.collection('honorarios').onSnapshot(s => { honDocs = {}; s.docs.forEach(d => { honDocs[d.id] = d.data(); }); homeSig = ''; render(); }, () => {});
   db.collection('oficina').onSnapshot(s => { oficinaDocs = {}; s.docs.forEach(d => { oficinaDocs[d.id] = d.data(); }); homeSig = ''; renderHome(); if ($('dlgOf').open) renderOf(); }, () => {});
