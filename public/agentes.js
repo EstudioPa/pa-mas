@@ -48,7 +48,7 @@
       }
     }
     return Object.keys(por).sort().map(f => { const q = Object.keys(por[f]), quienes = [].concat(...q.map(x => por[f][x]));
-      return { id: clave('pago', f), agente: 'pago', nivel: 'alto', dia: f, quienes, titulo: cap(diaTxt(f)) + ': ' + (quienes.length === 1 ? 'falta ' + quienes[0] : 'faltan ' + quienes.length + ' maestros'), detalle: q.map(x => cap(x) + ': ' + por[f][x].join(', ')).join(' · ') + '.', ir: { a: por[f]['sin marcar'] ? 'asistencia' : 'pago', fecha: f } }; });
+      return { id: clave('pago', f), agente: 'pago', nivel: 'alto', dia: f, quienes, titulo: cap(diaTxt(f)) + ': asistencia incompleta de ' + (quienes.length === 1 ? quienes[0] : quienes.length + ' maestros'), detalle: q.map(x => cap(x) + ': ' + por[f][x].join(', ')).join(' · ') + '.', ir: { a: por[f]['sin marcar'] ? 'asistencia' : 'pago', fecha: f } }; });
   }
 
   // ---------- 2. Control de gastos: presupuesto y cobros raros ----------
