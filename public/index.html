@@ -484,6 +484,7 @@ table.ahc{width:auto!important;border-collapse:separate;border-spacing:2px}table
 <div id="psRes" class="list"></div>
 <details class="mex" id="psCfg" style="margin:8px 0 14px"><summary>Horario y colación</summary><div class="cdf" id="psCfgF"></div></details>
 <h2>Resumen de días trabajados</h2>
+<p class="pct" style="margin-top:-4px">Días por obra. Para saber cuánto pagar, usa «Pago semanal».</p>
 <div class="tools"><select id="asiObra" aria-label="Obra" style="flex:0 1 220px"></select><label class="pct" for="asiDesde">Desde</label><input id="asiDesde" type="date" style="flex:0 1 170px"><label class="pct" for="asiHasta">hasta</label><input id="asiHasta" type="date" style="flex:0 1 170px"><button id="bAsiXlsx" class="btn alt sm">Descargar Excel</button></div>
 <div id="asiRes"></div>
 <h2>Maestros registrados</h2>
@@ -2545,9 +2546,8 @@ function renderMae(){
   $('maeEx').innerHTML = ex.length ? `<details class="mex"><summary>Ex maestros (${ex.length})</summary><div class="list">${ex.map(m => `<div class="mae"><div><div class="n">${esc(m.nombre)}</div><div class="s">${m.ultimoDia ? `<span>Último día registrado: ${esc(fdia(m.ultimoDia))}</span>` : ''}</div></div><button class="btn alt sm" data-medit="${esc(m.id)}">Ver / reactivar</button></div>`).join('')}</div></details>` : '';
   renderAsisHist(); renderPagoSem();
   const res = resumenAsis();
-  $('asiRes').innerHTML = res.filas.length ? `<div class="tbl"><table><thead><tr><th>Maestro</th><th>Días</th><th>Horas</th><th>Valor hora / día</th><th>Total estimado</th></tr></thead><tbody>${res.filas.map(r => `<tr><td>${esc(r.nombre)}</td><td>${r.dias}</td><td>${r.horas ? r.horas.toFixed(1) : '—'}</td><td>${r.valorHora ? clp(r.valorHora) + ' / h' : r.valorDia ? clp(r.valorDia) + ' / día' : '—'}</td><td>${totAsis(r) ? clp(totAsis(r)) : '—'}</td></tr>`).join('')}</tbody><tfoot><tr><td>Total</td><td>${res.filas.reduce((a,r) => a + r.dias, 0)}</td><td>${res.filas.reduce((a,r) => a + r.horas, 0).toFixed(1)}</td><td></td><td>${clp(res.filas.reduce((a,r) => a + totAsis(r), 0))}</td></tr></tfoot></table></div>` : '<div class="pct">Sin asistencia registrada en esas fechas.</div>';
+  $('asiRes').innerHTML = res.filas.length ? `<div class="tbl"><table><thead><tr><th>Maestro</th><th>Días</th><th>Horas marcadas en el celular</th></tr></thead><tbody>${res.filas.map(r => `<tr><td>${esc(r.nombre)}</td><td>${r.dias}</td><td>${r.horas ? r.horas.toFixed(1) : '—'}</td></tr>`).join('')}</tbody><tfoot><tr><td>Total</td><td>${res.filas.reduce((a,r) => a + r.dias, 0)}</td><td>${res.filas.reduce((a,r) => a + r.horas, 0).toFixed(1)}</td></tr></tfoot></table></div>` : '<div class="pct">Sin asistencia registrada en esas fechas.</div>';
 }
-const totAsis = r => r.valorHora && r.horas ? r.horas * r.valorHora : r.dias * (r.valorDia || 0);
 function resumenAsis(){
   const d0 = $('asiDesde').value || '0000', d1 = $('asiHasta').value || '9999', obra = $('asiObra').value, dentro = f => f >= d0 && f <= d1;
   const detalle = [];
@@ -2555,7 +2555,7 @@ function resumenAsis(){
     const dias = new Set(); let horas = 0;
     for (const r of (m.userId ? asisPor[m.userId] || [] : [])) if (r.obra === obra && dentro(r.fecha) && r.entrada) { dias.add(r.fecha); horas += horasEntre(r.entrada.hora, r.salida && r.salida.hora); detalle.push([r.fecha, m.nombre, hhmm(r.entrada.hora), r.salida ? hhmm(r.salida.hora) : '', 'Marcado por el maestro']); }
     for (const r of asisManual) if (r.maestro === m.id && r.obra === obra && r.presente && dentro(r.fecha) && !dias.has(r.fecha)) { dias.add(r.fecha); detalle.push([r.fecha, m.nombre, '', '', 'Marcado por el jefe']); }
-    return { nombre: m.nombre, dias: dias.size, horas, valorDia: Number(m.valorDia) || 0, valorHora: Number(m.valorHora) || 0 };
+    return { nombre: m.nombre, dias: dias.size, horas };
   }).filter(r => r.dias);
   return { filas, detalle: detalle.sort((a,b) => a[0].localeCompare(b[0])) };
 }
@@ -2946,7 +2946,7 @@ $('bAsiXlsx').onclick = async () => {
   if (!downloads) { $('msg').textContent = 'La descarga no está disponible aquí.'; return; }
   try {
     const X = await cargarXlsx(), r = resumenAsis(), wb = X.utils.book_new(), nom = nombres()[$('asiObra').value] || '';
-    X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([['Asistencia ' + nom, $('asiDesde').value + ' a ' + $('asiHasta').value], [], ['Maestro', 'Días', 'Horas', 'Valor hora', 'Valor día', 'Total estimado'], ...r.filas.map(f => [f.nombre, f.dias, Math.round(f.horas * 10) / 10, f.valorHora, f.valorDia, Math.round(totAsis(f))])]), 'Resumen');
+    X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([['Asistencia ' + nom, $('asiDesde').value + ' a ' + $('asiHasta').value], [], ['Maestro', 'Días', 'Horas marcadas en el celular'], ...r.filas.map(f => [f.nombre, f.dias, Math.round(f.horas * 10) / 10])]), 'Resumen');
     X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([['Fecha', 'Maestro', 'Entrada', 'Salida', 'Registro'], ...r.detalle]), 'Detalle');
     await downloads.save({ filename: 'Asistencia ' + nom.replace(/[\\/:*?"<>|]/g,'') + '.xlsx', data: new Blob([X.write(wb, { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }) });
     $('msg').textContent = 'Asistencia descargada.';
