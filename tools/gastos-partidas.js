@@ -6,7 +6,7 @@ initializeApp({ projectId: 'pa-mas' });
   const db = getFirestore(), a = process.env.ASIS ? JSON.parse(process.env.ASIS) : {}, obra = a.obra || 'casa-montero';
   if (process.env.APLICAR === '1' && a.asig) {
     for (const [id, par] of Object.entries(a.asig)) { const r = db.doc('gastos/' + id), d = await r.get(); if (!d.exists || d.data().obra !== obra) { console.log('GP no existe ' + id); continue; }
-      await db.doc('gastosRespaldo/' + id + '--20261222').set(d.data()); await r.update({ partida: par, categoria: par.charAt(0) }); console.log('GP ok ' + id + ' ' + par); }
+      await db.doc('gastosRespaldo/' + id + '--20261222').set(d.data()); await r.update(d.data().categoria === 'J' || d.data().tipo === 'mano_obra' ? { partida: par, categoria: 'J' } : { partida: par, categoria: par.charAt(0) }); console.log('GP ok ' + id + ' ' + par); }
     console.log('GP fin aplicado'); return; }
   const p = await db.doc('partidas/' + obra).get(); for (const x of (p.data() || {}).lista || []) console.log('GP P ' + JSON.stringify({ c: x.codigo, n: x.nombre, base: x.base, mo: x.valorMO }));
   const o = await db.doc('obras/' + obra).get(), pr = await db.doc('proyectos/' + obra).get(); console.log('GP O ' + JSON.stringify({ inicio: (o.data() || {}).inicio, inicioP: (pr.data() || {}).inicio }));
