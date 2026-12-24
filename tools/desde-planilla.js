@@ -19,7 +19,7 @@ async function yaEsta(db, col, x){ const m = Math.round(x.monto), mes = x.fecha.
     if (await yaEsta(db, col, x)) { console.log('DP ya (historial o app) ' + x.obra + ' ' + x.fecha + ' ' + x.monto); continue; }
     const d = x.tipo === 'abono' ? { obra: x.obra, fecha: x.fecha, monto: Math.round(x.monto), nota: String(x.descripcion || '').slice(0, 200), creadoEn: ahora, origen: 'planilla', fila: x.fila || '' }
       : { obra: x.obra, fecha: x.fecha, monto: Math.round(x.monto), descripcion: String(x.descripcion || '').slice(0, 200), proveedor: String(x.proveedor || x.maestro || '').slice(0, 80), nFactura: String(x.nFactura || ''),
-          categoria: x.tipo === 'pago_maestro' ? 'J' : String(x.categoria || '').slice(0, 1), tipo: x.tipo === 'pago_maestro' ? 'mano_obra' : 'material', creadoEn: ahora, origen: 'planilla', fila: x.fila || '', partida: '',
+          categoria: x.tipo === 'pago_maestro' ? 'J' : String(x.categoria || '').slice(0, 1), tipo: x.tipo === 'pago_maestro' ? 'mano_obra' : 'material', creadoEn: ahora, origen: 'planilla', fila: x.fila || '', partida: String(x.partida || ''),
           ...(x.tipo === 'pago_maestro' ? { maestro: String(x.maestro || ''), modoPago: 'dia' } : {}), ...(x.porPagar ? { porPagar: true } : {}) };
     console.log('DP ' + (aplicar ? 'creado ' : 'crearía ') + ref.path + ' ' + JSON.stringify(d));
     if (aplicar) await ref.set(d);

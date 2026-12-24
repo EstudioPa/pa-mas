@@ -3330,7 +3330,8 @@ $('bEpArq').onclick = async () => {
     const hoyC = fdate(today()).slice(0, 5), corC = fdate(c.cfg.corte).slice(0, 5);
     const enc = () => { doc.setFillColor(242, 239, 233); doc.rect(M, y - 4, W - 2 * M, 9, 'F');
       const h = (s, x, al) => t(s, x, 7, true, al, [60, 60, 60]);
-      h('Ítem', M + 1); h('Partida', M + 13); h('Materiales', 113, 'right'); h('Mano de obra', 135, 'right'); h('Valor total', 158, 'right'); h('% real', 174, 'right'); h('+ proyec.', 190, 'right'); h('% al ' + corC, 205, 'right');
+      h('Ítem', M + 1); h('Partida', M + 13); y -= 1.3; h('Materiales', 113, 'right'); h('Mano de obra', 135, 'right'); h('Valor total', 158, 'right'); y += 3;
+      [113, 135, 158].forEach(x => t('según presupuesto', x, 5.8, false, 'right', [110, 110, 110])); y -= 1.7; h('% real', 174, 'right'); h('+ proyec.', 190, 'right'); h('% al ' + corC, 205, 'right');
       h('Monto real', 230, 'right'); h('Monto al ' + corC, 256, 'right'); h('Saldo', W - M - 1, 'right'); y += 8; };
     // por partida: % real hoy, lo que agrega la proyección y el % al corte (pedido 22-12: porcentajes de cada partida, no del total)
     const linea = (cod, nm, v, ant, acu, bold, col, mm) => { const act = Math.max(0, acu - ant), mP = v * ant / 100, mA = v * acu / 100;
@@ -3362,7 +3363,7 @@ $('bEpArq').onclick = async () => {
       const fila2 = (n, p, r, q, bold) => { if (y > H - 16) { doc.addPage(); cabeza(false); y += 6; } const z = 8, tt = r + q;
         t(doc.splitTextToSize(n, 95)[0], M + 1, z, bold); t(p ? clp(p) : '—', 128, z, bold, 'right'); t(clp(Math.round(r)), 160, z, bold, 'right'); t(q ? clp(Math.round(q)) : '—', 192, z, bold, 'right');
         t(clp(Math.round(tt)), 220, z, bold, 'right'); t(pr2(tt, p), W - M - 1, z, bold, 'right'); y += 5; };
-      for (const x of rs) fila2(x.n, x.ppto, x.real, x.proy);
+      for (const x of rs) fila2(x.k === 'J' ? 'J. Mano de obra ocupada (pagada a maestros)' : x.n, x.ppto, x.real, x.proy);
       doc.setDrawColor(120); doc.line(M, y - 3.6, W - M, y - 3.6);
       fila2('Total', rs.reduce((a, x) => a + x.ppto, 0), c.realTot, c.proyTot, true);
       t('Gastado real: facturas y pagos de mano de obra cargados al ' + fdate(today()) + '. Proyectado: gasto programado según la carta Gantt hasta el ' + fdate(c.cfg.corte) + '.', M + 1, 7.5, false, null, [120, 120, 120]); y += 8; }
