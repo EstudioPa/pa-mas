@@ -449,6 +449,10 @@ table.ahc{width:auto!important;border-collapse:separate;border-spacing:2px}table
 <div class="f"><label for="epAntTxt">Para qué es (sale en el PDF)</label><input id="epAntTxt" placeholder="Ej: Anticipo para cubrir enero"></div></div>
 <div class="two"><div class="f"><label for="epExt">Extras a cobrar al cliente ($)</label><input id="epExt" inputmode="numeric" placeholder="Ej: 720000"></div>
 <div class="f"><label for="epExtTxt">Detalle del extra</label><input id="epExtTxt" placeholder="Ej: Retiro de material del terreno"></div></div>
+<div class="two"><div class="f"><label for="epAntMonto">Anticipo recibido a devolver ($)</label><input id="epAntMonto" inputmode="numeric" placeholder="Ej: 38099933"></div>
+<div class="f"><label for="epDevAntes">Anticipo ya devuelto antes ($)</label><input id="epDevAntes" inputmode="numeric" placeholder="0"></div></div>
+<div class="f"><label for="epAvAntes">Avance ya cobrado en estados de pago anteriores ($)</label><input id="epAvAntes" inputmode="numeric" placeholder="0"></div>
+<div class="f"><label for="epDev">Descuento por devolución del anticipo (% del avance, no de los extras)</label><input id="epDev" inputmode="decimal" placeholder="Ej: 10"></div>
 <p class="pct" style="margin:0" id="epExtHint"></p>
 <label style="display:flex;gap:10px;align-items:center;min-height:40px"><input id="epConProy" type="checkbox" style="width:22px;height:22px;min-height:auto"> Incluir proyección a la fecha de corte (si no la marcas, el estado de pago muestra solo lo real a hoy)</label>
 <div class="two" id="epProyBox"><div class="f"><label for="epMeta">Proyección: % del pago anterior usado a la fecha de corte</label><input id="epMeta" inputmode="decimal" placeholder="Ej: 98,5"></div><div></div></div>
@@ -3116,10 +3120,10 @@ function epRaw(){ let c = null; if (epDocs[obraId]) c = epDocs[obraId]; if (!c) 
 function epSave(raw){ epDocs[obraId] = raw; try { localStorage.setItem('ep-' + obraId, JSON.stringify(raw)); } catch(_) {} try { db.collection('estadosPago').doc(obraId).set(Object.assign({}, raw, { actualizado: new Date().toISOString() })).catch(() => {}); } catch(_) {} }
 function epCfg(){
   const c = epRaw();
-  return { corte: c.corte || today(), n: c.n || '', modo: 'real', ant: Number(c.ant) || 0, antTxt: c.antTxt || '', ext: Number(c.ext) || 0, extTxt: c.extTxt || '', proy: c.conProy !== false ? (c.proy || {}) : {}, proyGuardada: c.proy || {}, meta: c.conProy !== false ? (Number(c.meta) || 0) : 0, proyM: c.conProy !== false ? (c.proyM || {}) : {}, metaGuardada: Number(c.meta) || 0, conProy: c.conProy !== false };
+  return { corte: c.corte || today(), n: c.n || '', modo: 'real', ant: Number(c.ant) || 0, antTxt: c.antTxt || '', ext: Number(c.ext) || 0, extTxt: c.extTxt || '', dev: Number(c.dev) || 0, antMonto: Number(c.antMonto) || 0, devAntes: Number(c.devAntes) || 0, avAntes: Number(c.avAntes) || 0, proy: c.conProy !== false ? (c.proy || {}) : {}, proyGuardada: c.proy || {}, meta: c.conProy !== false ? (Number(c.meta) || 0) : 0, proyM: c.conProy !== false ? (c.proyM || {}) : {}, metaGuardada: Number(c.meta) || 0, conProy: c.conProy !== false };
 }
-function epGuardar(){ try { epSave(({ corte: $('epCorte').value, n: $('epN').value, ant: String($('epAnt').value).replace(',', '.'), antTxt: $('epAntTxt').value, ext: numero($('epExt').value), extTxt: $('epExtTxt').value, meta: String($('epMeta').value).replace(',', '.'), proy: epCfg().proyGuardada, conProy: $('epConProy').checked })); } catch(_) {} renderRep(); }
-['epCorte','epN','epMeta','epAnt','epAntTxt','epExt','epExtTxt','epConProy'].forEach(id => $(id).addEventListener('change', epGuardar));
+function epGuardar(){ try { epSave(({ corte: $('epCorte').value, n: $('epN').value, ant: String($('epAnt').value).replace(',', '.'), antTxt: $('epAntTxt').value, ext: numero($('epExt').value), extTxt: $('epExtTxt').value, dev: String($('epDev').value).replace(',', '.'), antMonto: numero($('epAntMonto').value), devAntes: numero($('epDevAntes').value), avAntes: numero($('epAvAntes').value), meta: String($('epMeta').value).replace(',', '.'), proy: epCfg().proyGuardada, conProy: $('epConProy').checked })); } catch(_) {} renderRep(); }
+['epCorte','epN','epMeta','epAnt','epAntTxt','epExt','epExtTxt','epDev','epAntMonto','epDevAntes','epAvAntes','epConProy'].forEach(id => $(id).addEventListener('change', epGuardar));
 function progGantt(t, corte){
   if (!t || !(t.durSem > 0)) return 0;
   const fin = new Date(corte + 'T00:00:00'); fin.setDate(fin.getDate() + 1);
@@ -3175,13 +3179,20 @@ function cruce(){
   }
   for (const x of rend) x.total = x.real + x.proy;
   const rendido = realTot + proyTot;
-  return { o, contrato, filas, sinP, otras, pct, cobrado, ganado, porCat, totBase, cfg, anticipo, honTot, honor, moGen, rend, realTot, proyTot, rendido, ahorro: cobrado - rendido, total: anticipo + cfg.ext };
+  const res = { o, contrato, filas, sinP, otras, pct, cobrado, ganado, porCat, totBase, cfg, anticipo, honTot, honor, moGen, rend, realTot, proyTot, rendido, ahorro: cobrado - rendido };
+  // 24-12 (pedido): con anticipo a devolver (cfg.antMonto), el cobro es el avance valorizado al corte menos lo cobrado por avance antes; el descuento es dev % de (avance + extras), sin pasar del saldo del anticipo.
+  // El descuento se calcula solo sobre el avance; los extras se suman enteros después (pedido 24-12).
+  const R = Object.assign(res, { base: anticipo });
+  if (cfg.antMonto) { try { R.arq = epArqCalc(R); R.avanceCobro = Math.max(0, Math.round(R.arq.ejTot) - cfg.avAntes); R.base = R.avanceCobro; } catch (e) { console.warn(e); } }
+  R.saldoAnt = Math.max(0, cfg.antMonto - cfg.devAntes);
+  R.devAnt = Math.round(R.base * cfg.dev / 100); if (cfg.antMonto) R.devAnt = Math.min(R.devAnt, R.saldoAnt);
+  R.total = R.base - R.devAnt + cfg.ext; return R;
 }
 let repTodas = false;
 function renderRep(){
   if (!esSocio || vista !== 'rep') return;
   const c = cruce();
-  if (document.activeElement === document.body || !document.activeElement.closest('#vRep')) { $('epCorte').value = c.cfg.corte; $('epN').value = c.cfg.n; $('epAnt').value = c.cfg.ant || ''; $('epAntTxt').value = c.cfg.antTxt; $('epExt').value = c.cfg.ext || ''; $('epExtTxt').value = c.cfg.extTxt; $('epMeta').value = c.cfg.metaGuardada || ''; $('epConProy').checked = c.cfg.conProy; } $('epProyBox').classList.toggle('hide', !c.cfg.conProy);
+  if (document.activeElement === document.body || !document.activeElement.closest('#vRep')) { $('epCorte').value = c.cfg.corte; $('epN').value = c.cfg.n; $('epAnt').value = c.cfg.ant || ''; $('epAntTxt').value = c.cfg.antTxt; $('epExt').value = c.cfg.ext || ''; $('epExtTxt').value = c.cfg.extTxt; $('epDev').value = c.cfg.dev || ''; $('epAntMonto').value = c.cfg.antMonto || ''; $('epDevAntes').value = c.cfg.devAntes || ''; $('epAvAntes').value = c.cfg.avAntes || ''; $('epMeta').value = c.cfg.metaGuardada || ''; $('epConProy').checked = c.cfg.conProy; } $('epProyBox').classList.toggle('hide', !c.cfg.conProy);
   const kx = gastos.filter(g => g.categoria === 'K').reduce((a,g) => a + (Number(g.monto)||0), 0);
   $('epExtHint').textContent = kx ? 'En gastos hay ' + clp(kx) + ' en «Extra clientes».' : '';
   const pc = (v, t) => t ? (v / t * 100).toFixed(1).replace('.', ',') + ' %' : '—';
@@ -3194,8 +3205,11 @@ ${c.rend.filter(x => x.total).map(x => `<tr><td>${esc(x.n)}</td><td>${clp(x.real
 <div class="rrow"><span>Tu ahorro del período (no se descuenta, solo lo ves tú)</span><b class="${c.ahorro < 0 ? 'neg' : 'pos'}">${clp(c.ahorro)}</b></div>
 </div>
 <div class="rcard"><div class="pct">Cobro de este estado de pago${c.cfg.n ? ' N° ' + esc(c.cfg.n) : ''}</div>
-<div class="rrow"><span>Anticipo ${String(c.cfg.ant || 0).replace('.', ',')} % del contrato${c.cfg.antTxt ? ' (' + esc(c.cfg.antTxt) + ')' : ''}</span><b>${clp(c.anticipo)}</b></div>
+${c.cfg.antMonto ? '' : `<div class="rrow"><span>Anticipo ${String(c.cfg.ant || 0).replace('.', ',')} % del contrato${c.cfg.antTxt ? ' (' + esc(c.cfg.antTxt) + ')' : ''}</span><b>${clp(c.anticipo)}</b></div>`}
 ${c.cfg.ext ? `<div class="rrow"><span>Extras${c.cfg.extTxt ? ' (' + esc(c.cfg.extTxt) + ')' : ''}</span><b>${clp(c.cfg.ext)}</b></div>` : ''}
+${c.cfg.antMonto ? `<div class="rrow"><span>Avance valorizado al corte (en vez del % fijo)</span><b>${clp(c.avanceCobro)}</b></div>` : ''}
+${c.devAnt ? `<div class="rrow"><span>Descuento por devolución del anticipo (${String(c.cfg.dev).replace('.', ',')} % del avance; los extras no se descuentan)</span><b>− ${clp(c.devAnt)}</b></div>` : ''}
+${c.cfg.antMonto ? `<div class="rrow pct"><span>Anticipo ${clp(c.cfg.antMonto)} · devuelto ${clp(c.cfg.devAntes + c.devAnt)} · falta ${clp(c.saldoAnt - c.devAnt)}</span><span></span></div>` : ''}
 <div class="rrow" style="font-size:16px"><span><b>Total a cobrar</b></span><b>${clp(c.total)}</b></div>
 ${c.total > 0 ? '<div class="acts" style="justify-content:flex-start"><button id="bEpInf" class="btn sm">Crear informe al cliente con este estado de pago</button></div>' : ''}</div>`;
   const saldo = c.total;
@@ -3285,6 +3299,17 @@ $('parSolo').onchange = pintaPar;
 $('parLista').addEventListener('change', async e => { const sl = e.target.closest('[data-ppar]'); if (!sl || !db) return; const g = gastosAll.find(y => y.id === sl.dataset.ppar); if (!g || g.hist) return;
   const upd = { partida: sl.value }; if (sl.value) upd.categoria = sl.value.charAt(0); sl.disabled = true;
   try { await sinEsperar(db.doc('gastos/' + g.id).update(upd)); Object.assign(g, upd); toast(sl.value ? 'Asignado a ' + sl.value + '.' : 'Quitada la partida.'); setTimeout(pintaPar, 600); } catch (err) { toast('No se pudo asignar la partida.'); console.warn(err); } finally { sl.disabled = false; } });
+// Avance valorizado por partida al corte (formato oficial). Se usa en el PDF y en el cobro (pedido 24-12: se cobra lo que dé, aunque pase del 10 %).
+function epArqCalc(c){
+    const val = f => (Number(f.base) || 0) + (Number(f.valorMO) || 0);
+    // % real de cada partida = lo comprado (gastos con esa partida) + M.O. pagada en ella, sobre su valor (pedido 22-12); al corte nunca menos que lo real
+    const compP = {}; gastos.filter(g => g.categoria !== 'J' && g.partida && String(g.fecha || '') <= c.cfg.corte).forEach(g => { compP[g.partida] = (compP[g.partida] || 0) + (Number(g.monto) || 0); });
+    const filas = c.filas.filter(f => f.cat >= 'A' && f.cat <= 'I').map(f => { const v = val(f), rr = Math.max(f.real || 0, v ? Math.min(100, ((compP[f.codigo] || 0) + f.pagado) / v * 100) : 0); return Object.assign({}, f, { rr, avance: Math.max(Math.min(100, f.avance), rr) }); }), directo = filas.reduce((a, f) => a + val(f), 0);
+    const contrato = c.contrato || directo, gg = Math.max(0, contrato - directo);
+    const ejec = filas.reduce((a, f) => a + val(f) * Math.min(100, f.avance) / 100, 0), avDir = directo ? ejec / directo * 100 : 0;
+    const rDir = directo ? filas.reduce((a, f) => a + val(f) * f.rr / 100, 0) / directo * 100 : 0, ggEj = gg * avDir / 100, ejTot = ejec + ggEj, avTot = contrato ? ejTot / contrato * 100 : 0;
+    return { val, filas, directo, contrato, gg, ejec, avDir, rDir, ggEj, ejTot, avTot };
+}
 let epArqBlob = false;
 $('bEpArq').onclick = async () => {
   if (!downloads && !epArqBlob) { $('msg').textContent = 'La descarga no está disponible aquí.'; return; }
@@ -3294,13 +3319,7 @@ $('bEpArq').onclick = async () => {
     const M = 12, W = 297, H = 210; let y = M;
     const t = (s, x, size, bold, al, col) => { doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setFontSize(size); doc.setTextColor(...(col || [20, 20, 20])); doc.text(String(s), x, y, al ? { align: al } : undefined); };
     const pc = v => (Math.round(v * 10) / 10).toFixed(1).replace('.', ',') + ' %';
-    const val = f => (Number(f.base) || 0) + (Number(f.valorMO) || 0);
-    // % real de cada partida = lo comprado (gastos con esa partida) + M.O. pagada en ella, sobre su valor (pedido 22-12); al corte nunca menos que lo real
-    const compP = {}; gastos.filter(g => g.categoria !== 'J' && g.partida && String(g.fecha || '') <= c.cfg.corte).forEach(g => { compP[g.partida] = (compP[g.partida] || 0) + (Number(g.monto) || 0); });
-    const filas = c.filas.filter(f => f.cat >= 'A' && f.cat <= 'I').map(f => { const v = val(f), rr = Math.max(f.real || 0, v ? Math.min(100, ((compP[f.codigo] || 0) + f.pagado) / v * 100) : 0); return Object.assign({}, f, { rr, avance: Math.max(Math.min(100, f.avance), rr) }); }), directo = filas.reduce((a, f) => a + val(f), 0);
-    const contrato = c.contrato || directo, gg = Math.max(0, contrato - directo);
-    const ejec = filas.reduce((a, f) => a + val(f) * Math.min(100, f.avance) / 100, 0), avDir = directo ? ejec / directo * 100 : 0;
-    const rDir = directo ? filas.reduce((a, f) => a + val(f) * f.rr / 100, 0) / directo * 100 : 0, ggEj = gg * avDir / 100, ejTot = ejec + ggEj, avTot = contrato ? ejTot / contrato * 100 : 0;
+    const { val, filas, directo, contrato, gg, ejec, avDir, rDir, ggEj, ejTot, avTot } = epArqCalc(c);
     let logo = null; try { const r = await fetch('logo-negro.jpg'); if (r.ok) logo = new Uint8Array(await r.arrayBuffer()); } catch (_) {}
     const cabeza = (primera) => { y = M; if (logo) doc.addImage(logo, 'JPEG', M, y - 2, 52, 8.2);
       t('ESTADO DE PAGO N° ' + (c.cfg.n || ''), W - M, 13, true, 'right'); y += 5; t(nom + ' · corte al ' + fdate(c.cfg.corte), W - M, 9, false, 'right', [90, 90, 90]); y += 8;
@@ -3353,14 +3372,30 @@ $('bEpArq').onclick = async () => {
     const fil = (a, b, bold, col) => { t(a, M + 2, 9, bold, null, col); t(b, 150, 9, bold, 'right', col); y += 5.6; };
     fil('Monto del contrato (IVA incluido)', clp(contrato));
     fil('Avance valorizado acumulado al ' + fdate(c.cfg.corte) + ' (' + pc(avTot) + ')', clp(Math.round(ejTot)));
-    fil('Pagado anteriormente (anticipo)', clp(c.cobrado));
-    doc.setDrawColor(200); doc.line(M + 2, y - 3.8, 150, y - 3.8);
-    fil('Cobro de este estado de pago:', '', true);
-    fil('   Estado de avance: ' + String(c.cfg.ant || 0).replace('.', ',') + ' % del contrato', clp(c.anticipo));
-    if (c.cfg.ext) fil('   Obras extraordinarias' + (c.cfg.extTxt ? ' (' + c.cfg.extTxt + ')' : ''), clp(c.cfg.ext));
+    if (c.cfg.antMonto) {
+      if (c.cfg.avAntes) fil('Avance cobrado en estados de pago anteriores', '- ' + clp(c.cfg.avAntes));
+      doc.setDrawColor(200); doc.line(M + 2, y - 3.8, 150, y - 3.8);
+      fil('Cobro de este estado de pago:', '', true);
+      fil('   Avance de obra de este estado de pago', clp(c.avanceCobro));
+      fil('   Descuento por devolución del anticipo (' + String(c.cfg.dev).replace('.', ',') + ' % del avance)', '- ' + clp(c.devAnt));
+      if (c.cfg.ext) fil('   Obras extraordinarias, sin descuento' + (c.cfg.extTxt ? ' (' + c.cfg.extTxt + ')' : ''), clp(c.cfg.ext));
+    } else {
+      fil('Pagado anteriormente (anticipo)', clp(c.cobrado));
+      doc.setDrawColor(200); doc.line(M + 2, y - 3.8, 150, y - 3.8);
+      fil('Cobro de este estado de pago:', '', true);
+      fil('   Estado de avance: ' + String(c.cfg.ant || 0).replace('.', ',') + ' % del contrato', clp(c.anticipo));
+      if (c.devAnt) fil('   Descuento por devolución del anticipo (' + String(c.cfg.dev).replace('.', ',') + ' % del avance)', '- ' + clp(c.devAnt));
+      if (c.cfg.ext) fil('   Obras extraordinarias' + (c.cfg.extTxt ? ' (' + c.cfg.extTxt + ')' : ''), clp(c.cfg.ext));
+    }
     doc.setDrawColor(138, 108, 79); doc.setLineWidth(0.5); doc.line(M + 2, y - 3.8, 150, y - 3.8); doc.setLineWidth(0.2);
     fil('TOTAL A PAGAR EN ESTE ESTADO DE PAGO', clp(c.total), true);
-    fil('Total pagado con este estado de pago', clp(c.cobrado + c.total), false, [90, 90, 90]);
+    if (c.cfg.antMonto) { // cuadro de devolución del anticipo (pedido 24-12: «una manera fácil de verlo»)
+      y += 3; t('Devolución del anticipo', M + 2, 9.5, true); y += 5.5;
+      const cols = [['Anticipo recibido', c.cfg.antMonto], ['Devuelto antes', c.cfg.devAntes], ['Devuelto en este EP', c.devAnt], ['Saldo por devolver', c.saldoAnt - c.devAnt]];
+      cols.forEach(([n], i) => t(n, M + 2 + i * 37 + 35, 7.5, false, 'right', [100, 100, 100])); y += 4.5;
+      cols.forEach(([, v], i) => t(clp(v), M + 2 + i * 37 + 35, 9, i === 3, 'right')); y += 3;
+      const bw = 146, dv = c.cfg.antMonto ? (c.cfg.devAntes + c.devAnt) / c.cfg.antMonto : 0; doc.setFillColor(231, 229, 222); doc.rect(M + 2, y, bw, 3, 'F'); doc.setFillColor(110, 84, 60); doc.rect(M + 2, y, bw * Math.min(1, dv), 3, 'F'); y += 7;
+    }
     // firmas
     const yf = Math.max(y + 6, H - 30); y = yf; doc.setDrawColor(120);
     for (const [i, s] of ['Constructor · Estudio PA+', 'Inspección técnica / Arquitecto', 'Mandante'].entries()) { const x = M + 10 + i * 92; doc.line(x, y, x + 70, y); y += 4; t(s, x + 35, 8, false, 'center', [90, 90, 90]); y -= 4; }
